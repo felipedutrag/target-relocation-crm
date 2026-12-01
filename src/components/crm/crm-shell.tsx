@@ -917,7 +917,7 @@ export function CrmShell({
               />
             )}
             {activeTab === "pipelines" && (
-              <PipelinesView onOpenDeal={setSelectedDealId} />
+              <PipelinesView onOpenDeal={setSelectedDealId} canEditStages={["admin", "ops"].includes(currentUser?.role ?? "")} />
             )}
             {activeTab === "dou" && (
               <DouRadarView onOpenDeal={setSelectedDealId} />

@@ -101,6 +101,7 @@ export async function GET(req: NextRequest) {
       const rfNote = list.find((x) => x.category === "enrichment_score");
       return {
         ...d,
+        stage_name: stagesRes.data?.find(stage => stage.id === d.stage_id)?.name ?? d.stage_name,
         dou_meta: douNote?.meta || null,
         rf_meta: rfNote?.meta || null,
         has_email_sequence: list.some((x) => x.category === "email_sequence"),

@@ -84,7 +84,7 @@ export async function GET(
     }));
 
     return NextResponse.json({
-      deal,
+      deal: { ...deal, stage_name: stagesRes.data?.find(stage => stage.id === deal.stage_id)?.name ?? deal.stage_name },
       organization: orgRes.data || null,
       person: personRes.data || null,
       notes,

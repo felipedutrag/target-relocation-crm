@@ -110,7 +110,7 @@ export async function GET(req: NextRequest) {
           ...st,
           total_count: stSummary.total_count,
           total_value: stSummary.total_value,
-          deals: colResults[idx]?.data || [],
+          deals: (colResults[idx]?.data ?? []).map(row => ({ ...row, stage_name: st.name })),
         };
       });
 
@@ -148,7 +148,7 @@ export async function GET(req: NextRequest) {
       pipelines,
       stages,
       users,
-      deals: rows || [],
+      deals: (rows ?? []).map(row => ({ ...row, stage_name: stages.find(stage => stage.id === row.stage_id)?.name ?? row.stage_name })),
     });
   } catch (error) {
     console.error("GET /api/deals error:", error);

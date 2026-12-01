@@ -51,6 +51,7 @@ import {
 
 interface PipelinesViewProps {
   onOpenDeal: (dealId: number) => void;
+  canEditStages: boolean;
 }
 
 interface KanbanColumn extends Stage {
@@ -59,7 +60,7 @@ interface KanbanColumn extends Stage {
   deals: DealRecord[];
 }
 
-export function PipelinesView({ onOpenDeal }: PipelinesViewProps) {
+export function PipelinesView({ onOpenDeal, canEditStages }: PipelinesViewProps) {
   const crmFetch = useCrmFetch();
   const readCrm = useCrmRead();
   const [viewMode, setViewMode] = useState<"kanban" | "table">("kanban");
@@ -78,6 +79,11 @@ export function PipelinesView({ onOpenDeal }: PipelinesViewProps) {
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [editingStage, setEditingStage] = useState<Stage | null>(null);
+  const [stageName, setStageName] = useState("");
+  const [stageProbability, setStageProbability] = useState("");
+  const [savingStage, setSavingStage] = useState(false);
+  const [stageError, setStageError] = useState("");
 
   // Create Deal Dialog
   const [createOpen, setCreateOpen] = useState(false);
@@ -155,8 +161,62 @@ export function PipelinesView({ onOpenDeal }: PipelinesViewProps) {
     fetchDeals();
   }
 
+  async function saveStage(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editingStage || savingStage) return;
+    setSavingStage(true);
+    setStageError("");
+    try {
+      const response = await crmFetch("/api/stages", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", "X-Target-Action": "edit-stage" },
+        body: JSON.stringify({ id: editingStage.id, pipelineId: editingStage.pipeline_id, name: stageName, probability: Number(stageProbability) }),
+      });
+      if (!response.ok) throw new Error((await response.json()).error);
+      setEditingStage(null);
+      await fetchDeals();
+    } catch (cause) {
+      setStageError(cause instanceof Error ? cause.message : "Não foi possível salvar a etapa.");
+    } finally {
+      setSavingStage(false);
+    }
+  }
+
   return (
     <div className="space-y-4">
+      {canEditStages && stages.some(stage => stage.pipeline_id === Number(pipelineId)) && (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-medium text-muted-foreground">Editar etapas</span>
+          {stages.filter(stage => stage.pipeline_id === Number(pipelineId)).map(stage => (
+            <Button key={stage.id} size="sm" variant="outline" onClick={() => {
+              setStageError("");
+              setStageName(stage.name);
+              setStageProbability(String(stage.deal_probability ?? 0));
+              setEditingStage(stage);
+            }}>{stage.name}</Button>
+          ))}
+        </div>
+      )}
+      <Dialog open={!!editingStage} onOpenChange={open => { if (!open && !savingStage) setEditingStage(null); }}>
+        <DialogContent>
+          <form onSubmit={saveStage} className="space-y-4">
+            <DialogHeader>
+              <DialogTitle>Editar etapa</DialogTitle>
+              <DialogDescription>Personalize o nome e a probabilidade de fechamento.</DialogDescription>
+            </DialogHeader>
+            <div className="space-y-1.5">
+              <Label htmlFor="stage-name">Nome da etapa</Label>
+              <Input id="stage-name" value={stageName} onChange={event => setStageName(event.target.value)} maxLength={100} required />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="stage-probability">Probabilidade (%)</Label>
+              <Input id="stage-probability" type="number" min={0} max={100} value={stageProbability} onChange={event => setStageProbability(event.target.value)} required />
+            </div>
+            {stageError && <p role="alert" className="text-sm text-destructive">{stageError}</p>}
+            <DialogFooter><Button type="submit" disabled={savingStage}>{savingStage ? "Salvando…" : "Salvar etapa"}</Button></DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
       {/* Top Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">

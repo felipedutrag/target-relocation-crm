@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Bot, MessageCircle, RefreshCw, Search } from "lucide-react";
+import { ArrowLeft, Bot, MessageCircle, RefreshCw, Search, Send } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,7 +9,52 @@ import { isWhatsAppAgent, WHATSAPP_AGENTS, type WhatsAppAgent } from "@/lib/what
 import { WhatsAppConnectionDialog } from "./whatsapp-connection-dialog";
 
 type Conversation = { id: string; body: string; timestamp: number };
-type Message = { id: string; role: "contact" | "anderley" | "agent"; body: string; timestamp: number };
+type Message = { id: string; role: "contact" | "anderley" | "agent" | "manual"; body: string; timestamp: number };
+
+function ReplyBox({ agent, conversation, onSent }: {
+  agent: WhatsAppAgent; conversation: string; onSent: () => void;
+}) {
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function send(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!text.trim() || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch("/api/whatsapp/messages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Target-Action": "send-whatsapp" },
+        body: JSON.stringify({ agent, conversation, text }),
+      });
+      if (!response.ok) throw new Error((await response.json()).error);
+      setText("");
+      onSent();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Confira o histórico antes de tentar novamente.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={send} className="shrink-0 border-t border-border/60 px-4 py-3">
+      <div className="mx-auto max-w-3xl space-y-2">
+        {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+        <div className="flex items-end gap-2">
+          <textarea rows={2} aria-label="Mensagem de WhatsApp" placeholder="Escreva uma mensagem…"
+            className="min-w-0 flex-1 resize-none rounded-lg border border-input bg-background px-3 py-2 text-sm"
+            value={text} onChange={event => setText(event.target.value)} maxLength={4000} disabled={busy} />
+          <Button type="submit" disabled={busy || !text.trim()}>
+            <Send className="size-4" /> {busy ? "Enviando…" : "Enviar"}
+          </Button>
+        </div>
+      </div>
+    </form>
+  );
+}
 type Feed<T> = { path: string | null; items: T[]; error: string };
 
 const time = new Intl.DateTimeFormat("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
@@ -152,7 +197,7 @@ export function WhatsAppInboxView() {
                       <div className={cn("flex items-start gap-2", !fromAgent && "justify-end")}>
                         {fromAgent && <span className="grid size-7 shrink-0 place-items-center rounded-full bg-muted"><Bot className="size-4" /></span>}
                         <div className={cn("min-w-0 max-w-[85%] rounded-2xl px-3.5 py-2.5", fromAgent ? "border border-border/60" : "bg-muted")}>
-                          {fromAgent && <p className="mb-1 text-xs font-semibold">{WHATSAPP_AGENTS[agent]}</p>}
+                          {fromAgent && <p className="mb-1 text-xs font-semibold">{message.role === "manual" ? "Equipe · " : ""}{WHATSAPP_AGENTS[agent]}</p>}
                           <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">{message.body}</p>
                           <time className="mt-1 block text-right text-[11px] text-muted-foreground">{time.format(message.timestamp)}</time>
                         </div>
@@ -162,6 +207,10 @@ export function WhatsAppInboxView() {
                 })}
               </div>
             </div>
+            <ReplyBox key={agent + ":" + selection} agent={agent} conversation={selection} onSent={() => {
+              follow.current = true;
+              setRefresh(value => value + 1);
+            }} />
           </>
         ) : (
           <div className="grid flex-1 place-items-center p-6 text-center text-sm text-muted-foreground">
