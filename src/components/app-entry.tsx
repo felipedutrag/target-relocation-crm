@@ -1,15 +1,28 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
-import { LoginView, type AuthenticatedUser } from "@/components/auth/login-view";
-import { CrmShell } from "@/components/crm/crm-shell";
+import type { AuthenticatedUser } from "@/components/auth/login-view";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { CrmCacheProvider } from "@/lib/crm-cache";
-import { TargetLandingPage } from "@/components/landing/target-landing-page";
 import type { LandingBlogPreview } from "@/lib/blog-queries";
 import { buildCrmUser } from "@/lib/account-profile";
 import type { CrmTab } from "@/components/crm/types";
+
+const LoginView = dynamic(
+  () => import("@/components/auth/login-view").then((m) => m.LoginView),
+  { ssr: true }
+);
+const CrmShell = dynamic(
+  () => import("@/components/crm/crm-shell").then((m) => m.CrmShell),
+  { ssr: false }
+);
+const TargetLandingPage = dynamic(
+  () => import("@/components/landing/target-landing-page").then((m) => m.TargetLandingPage),
+  { ssr: true }
+);
 
 export type AppViewMode = "landing" | "login" | "crm";
 
@@ -80,27 +93,29 @@ export function AppEntry({
 
   if (mode === "crm") {
     return (
-      <CrmCacheProvider key={JSON.stringify([currentUser?.id ?? currentUser?.email, currentUser?.role])}>
-        <CrmShell
-          initialDealId={initialDealId}
-          initialTab={initialTab}
-          emailConfirmationFailed={emailConfirmationFailed}
-          currentUser={currentUser}
-          onAccountChange={setCurrentUser}
-          onOpenLanding={() => {
-            router.push("/");
-            setMode("landing");
-          }}
-          onLogout={async () => {
-            const supabase = createClient();
-            await supabase.auth.signOut();
-            setCurrentUser(null);
-            router.push("/login");
-            router.refresh();
-            setMode("login");
-          }}
-        />
-      </CrmCacheProvider>
+      <TooltipProvider delay={150}>
+        <CrmCacheProvider key={JSON.stringify([currentUser?.id ?? currentUser?.email, currentUser?.role])}>
+          <CrmShell
+            initialDealId={initialDealId}
+            initialTab={initialTab}
+            emailConfirmationFailed={emailConfirmationFailed}
+            currentUser={currentUser}
+            onAccountChange={setCurrentUser}
+            onOpenLanding={() => {
+              router.push("/");
+              setMode("landing");
+            }}
+            onLogout={async () => {
+              const supabase = createClient();
+              await supabase.auth.signOut();
+              setCurrentUser(null);
+              router.push("/login");
+              router.refresh();
+              setMode("login");
+            }}
+          />
+        </CrmCacheProvider>
+      </TooltipProvider>
     );
   }
 

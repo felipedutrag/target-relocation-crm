@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { buildArticleMetadata, renderArticlePage } from "@/components/blog/blog-route-helpers";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 300;
 
 export async function generateMetadata({
   params,

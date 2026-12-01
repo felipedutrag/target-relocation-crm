@@ -148,8 +148,13 @@ const POST_MAP: Array<[string, string]> = [
   ["/en/hague-apostille-for-expatriate-documents", "/en/hague-apostille-immigration"],
   ["/es/apostilla-de-la-haya-para-documentos-de-expatriados", "/es/apostilla-de-la-haya-inmigracion"],
   ["/es/apostilamento-de-haia-documentos-expatriado", "/es/apostilla-de-la-haya-inmigracion"],
-  // CELPE-Bras 2020
+  // CELPE-Bras 2020 & slug ES corrigido
   ["/celpe-bras-2020", "/celpe-bras-2025"],
+  ["/es/sujetadores-celpe-2025", "/es/celpe-bras-2025"],
+  // Copa do Mundo 2026 (slug antigo elementor-4185)
+  ["/elementor-4185", "/copa-do-mundo-2026-visto-eua-canada-mexico"],
+  ["/en/elementor-4185", "/en/world-cup-2026-visa-usa-canada-mexico"],
+  ["/es/elementor-4185", "/es/copa-mundial-2026-visa-eeuu-canada-mexico"],
   // Cluster RNM / CRNM (PT / EN / ES)
   ["/rnm", "/rnm-no-brasil"],
   ["/crnm", "/rnm-no-brasil"],

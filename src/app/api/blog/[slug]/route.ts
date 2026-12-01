@@ -1,4 +1,5 @@
 import { readPrompt, withPromptInstructions } from "@/lib/prompt-store";
+import { revalidateTag } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 import { createPublicClient, requireWorkspaceUser } from "@/lib/supabase/server";
 import { resolveOpenAiClient, TARGET_COMPLIANCE_SYSTEM_PROMPT } from "@/lib/openai";
@@ -164,6 +165,7 @@ export async function PATCH(
       .single();
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    revalidateTag("blog-posts", "max");
     return NextResponse.json({ success: true, post: data });
   } catch (error) {
     return NextResponse.json({ error: String(error) }, { status: 500 });

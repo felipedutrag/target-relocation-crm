@@ -1,3 +1,4 @@
+import { unstable_cache } from "next/cache";
 import { createPublicClient } from "@/lib/supabase/server";
 
 export type BlogLocale = "pt" | "en" | "es";
@@ -91,8 +92,8 @@ export function getLocalizedHref(
   return getPtCanonicalPath(row);
 }
 
-/** Fetches the lightweight published blog index (194+ posts) localized to PT/EN/ES without large HTML blobs. */
-export async function getPublishedBlogIndex(locale: BlogLocale): Promise<PublicBlogIndexItem[]> {
+/** Fetches the lightweight published blog index (175+ posts) localized to PT/EN/ES with ISR data cache. */
+async function fetchPublishedBlogIndex(locale: BlogLocale): Promise<PublicBlogIndexItem[]> {
   try {
     const supabase = createPublicClient();
     const { data, error } = await supabase
@@ -147,8 +148,14 @@ export async function getPublishedBlogIndex(locale: BlogLocale): Promise<PublicB
   }
 }
 
+export const getPublishedBlogIndex = unstable_cache(
+  fetchPublishedBlogIndex,
+  ["published-blog-index"],
+  { revalidate: 300, tags: ["blog-posts"] }
+);
+
 /** Resolves a published blog post by its exact PT, EN, or ES slug plus 3 related posts in the same category. */
-export async function getPublishedPostBySlug(
+async function fetchPublishedPostBySlug(
   slug: string,
   locale: BlogLocale
 ): Promise<{ post: PublicBlogArticle; related: PublicBlogIndexItem[] } | null> {
@@ -293,8 +300,14 @@ export async function getPublishedPostBySlug(
   }
 }
 
+export const getPublishedPostBySlug = unstable_cache(
+  fetchPublishedPostBySlug,
+  ["published-blog-post"],
+  { revalidate: 300, tags: ["blog-posts"] }
+);
+
 /** Fetches the top latest published blog posts for the home landing page cards. */
-export async function getLatestLandingPosts(limit = 3): Promise<LandingBlogPreview[]> {
+async function fetchLatestLandingPosts(limit = 3): Promise<LandingBlogPreview[]> {
   try {
     const supabase = createPublicClient();
     const { data, error } = await supabase
@@ -318,3 +331,9 @@ export async function getLatestLandingPosts(limit = 3): Promise<LandingBlogPrevi
     return [];
   }
 }
+
+export const getLatestLandingPosts = unstable_cache(
+  fetchLatestLandingPosts,
+  ["latest-landing-posts"],
+  { revalidate: 300, tags: ["blog-posts"] }
+);

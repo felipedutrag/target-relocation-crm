@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import {
   ArrowLeft,
   ArrowRight,
@@ -200,9 +201,14 @@ export function BlogListClient({
         >
           {featured.featured_image_url && (
             <div className="md:col-span-5 relative overflow-hidden bg-zinc-100 min-h-[220px]">
-              <img
+              <Image
                 src={featured.featured_image_url}
                 alt={featured.featured_image_alt || featured.title}
+                width={800}
+                height={450}
+                priority
+                fetchPriority="high"
+                sizes="(max-width: 768px) 100vw, 480px"
                 className="h-full w-full object-cover group-hover:scale-[1.02] transition-transform duration-500"
               />
             </div>
@@ -270,10 +276,13 @@ export function BlogListClient({
               >
                 <div className="aspect-[16/9] w-full overflow-hidden bg-zinc-100 border-b border-zinc-100">
                   {post.featured_image_url ? (
-                    <img
+                    <Image
                       src={post.featured_image_url}
                       alt={post.featured_image_alt || post.title}
+                      width={400}
+                      height={225}
                       loading="lazy"
+                      sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 400px"
                       className="h-full w-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
                     />
                   ) : (

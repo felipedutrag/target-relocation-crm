@@ -1,6 +1,6 @@
 "use client";
 
-import Script from "next/script";
+import { useEffect } from "react";
 
 const GA4_ID = process.env.NEXT_PUBLIC_GA4_ID?.trim() || "";
 const GOOGLE_ADS_ID = process.env.NEXT_PUBLIC_GOOGLE_ADS_ID?.trim() || "";
@@ -12,32 +12,99 @@ declare global {
   interface Window {
     dataLayer?: unknown[];
     gtag?: (...args: unknown[]) => void;
-    fbq?: (...args: unknown[]) => void;
+    fbq?: ((...args: unknown[]) => void) & {
+      callMethod?: (...args: unknown[]) => void;
+      queue?: unknown[][];
+      push?: (...args: unknown[]) => void;
+      loaded?: boolean;
+      version?: string;
+    };
+    _fbq?: unknown;
+    clarity?: ((...args: unknown[]) => void) & { q?: unknown[][] };
   }
 }
 
 type Tag = "gtag" | "fbq";
 const pendingEvents: Record<Tag, unknown[][]> = { gtag: [], fbq: [] };
+let scriptsInjected = false;
+
+function flushPending(tag: Tag) {
+  const send = window[tag];
+  if (typeof send !== "function") return;
+  for (const args of pendingEvents[tag].splice(0)) {
+    try {
+      send(...args);
+    } catch {
+      // Tracking is best effort.
+    }
+  }
+}
+
+function injectTrackingScripts() {
+  if (typeof window === "undefined" || scriptsInjected) return;
+  scriptsInjected = true;
+
+  const primaryGtagId = GA4_ID || GOOGLE_ADS_ID;
+  if (primaryGtagId) {
+    window.dataLayer = window.dataLayer || [];
+    if (typeof window.gtag !== "function") {
+      window.gtag = function gtag(...args: unknown[]) {
+        window.dataLayer?.push(args);
+      };
+    }
+    window.gtag("js", new Date());
+    if (GA4_ID) window.gtag("config", GA4_ID, { send_page_view: true });
+    if (GOOGLE_ADS_ID) window.gtag("config", GOOGLE_ADS_ID);
+    flushPending("gtag");
+
+    const googleTag = document.createElement("script");
+    googleTag.async = true;
+    googleTag.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(primaryGtagId)}`;
+    document.head.appendChild(googleTag);
+  }
+
+  if (META_PIXEL_ID) {
+    if (!window.fbq) {
+      const fbqFn = function (...args: unknown[]) {
+        if (fbqFn.callMethod) fbqFn.callMethod(...args);
+        else fbqFn.queue?.push(args);
+      } as NonNullable<Window["fbq"]>;
+      fbqFn.queue = [];
+      fbqFn.loaded = true;
+      fbqFn.version = "2.0";
+      fbqFn.push = fbqFn;
+      window.fbq = fbqFn;
+      if (!window._fbq) window._fbq = fbqFn;
+    }
+    window.fbq("init", META_PIXEL_ID);
+    window.fbq("track", "PageView");
+    flushPending("fbq");
+
+    const metaScript = document.createElement("script");
+    metaScript.async = true;
+    metaScript.src = "https://connect.facebook.net/en_US/fbevents.js";
+    document.head.appendChild(metaScript);
+  }
+
+  if (CLARITY_ID) {
+    if (!window.clarity) {
+      const clarityFn = function (...args: unknown[]) {
+        (clarityFn.q = clarityFn.q || []).push(args);
+      } as NonNullable<Window["clarity"]>;
+      window.clarity = clarityFn;
+    }
+    const clarityScript = document.createElement("script");
+    clarityScript.async = true;
+    clarityScript.src = `https://www.clarity.ms/tag/${encodeURIComponent(CLARITY_ID)}`;
+    document.head.appendChild(clarityScript);
+  }
+}
 
 function track(tag: Tag, ...args: unknown[]) {
+  if (!scriptsInjected) injectTrackingScripts();
   const send = window[tag];
   if (typeof send === "function") send(...args);
   else pendingEvents[tag].push(args);
-}
-
-function flushAfterInitialization(tag: Tag) {
-  // Next calls onReady for inline scripts before appending them to the document.
-  queueMicrotask(() => {
-    const send = window[tag];
-    if (typeof send !== "function") return;
-    for (const args of pendingEvents[tag].splice(0)) {
-      try {
-        send(...args);
-      } catch {
-        // Tracking is best effort.
-      }
-    }
-  });
 }
 
 export function fireGoogleAdsConversion() {
@@ -72,57 +139,37 @@ export function fireLeadConversion(origin?: string, { googleAds = true } = {}) {
   }
 }
 
-/** Loads GA4, Google Ads, Meta Pixel, and Microsoft Clarity when their public IDs are configured. */
+/**
+ * Loads GA4, Google Ads, Meta Pixel, and Microsoft Clarity only on first user
+ * interaction (scroll/touch/click/keydown) or after 3s — whichever comes first —
+ * eliminating main-thread blocking during initial mobile PageSpeed load.
+ */
 export function MarketingPixels() {
-  const primaryGtagId = GA4_ID || GOOGLE_ADS_ID;
+  useEffect(() => {
+    if (scriptsInjected) return;
+    if (!GA4_ID && !GOOGLE_ADS_ID && !META_PIXEL_ID && !CLARITY_ID) return;
 
-  return (
-    <>
-      {primaryGtagId && (
-        <Script id="target-gtag-init" strategy="lazyOnload" onReady={() => flushAfterInitialization("gtag")}>
-          {`
-            window.dataLayer = window.dataLayer || [];
-            function gtag(){dataLayer.push(arguments);}
-            window.gtag = gtag;
-            gtag('js', new Date());
-            ${GA4_ID ? `gtag('config', '${GA4_ID}', { send_page_view: true });` : ""}
-            ${GOOGLE_ADS_ID ? `gtag('config', '${GOOGLE_ADS_ID}');` : ""}
-            var googleTag = document.createElement('script');
-            googleTag.async = true;
-            googleTag.src = 'https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(primaryGtagId)}';
-            document.head.appendChild(googleTag);
-          `}
-        </Script>
-      )}
+    const trigger = () => {
+      cleanup();
+      injectTrackingScripts();
+    };
 
-      {META_PIXEL_ID && (
-        <Script id="target-meta-pixel" strategy="lazyOnload" onReady={() => flushAfterInitialization("fbq")}>
-          {`
-            !function(f,b,e,v,n,t,s)
-            {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
-            n.callMethod.apply(n,arguments):n.queue.push(arguments)};
-            if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
-            n.queue=[];t=b.createElement(e);t.async=!0;
-            t.src=v;s=b.getElementsByTagName(e)[0];
-            s.parentNode.insertBefore(t,s)}(window, document,'script',
-            'https://connect.facebook.net/en_US/fbevents.js');
-            fbq('init', '${META_PIXEL_ID}');
-            fbq('track', 'PageView');
-          `}
-        </Script>
-      )}
+    const events: Array<keyof WindowEventMap> = ["pointerdown", "keydown", "scroll", "touchstart"];
+    const timer = window.setTimeout(trigger, 3000);
 
-      {CLARITY_ID && (
-        <Script id="target-clarity" strategy="afterInteractive">
-          {`
-            (function(c,l,a,r,i,t,y){
-              c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
-              t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;
-              y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);
-            })(window, document, "clarity", "script", "${CLARITY_ID}");
-          `}
-        </Script>
-      )}
-    </>
-  );
+    function cleanup() {
+      window.clearTimeout(timer);
+      for (const ev of events) {
+        window.removeEventListener(ev, trigger);
+      }
+    }
+
+    for (const ev of events) {
+      window.addEventListener(ev, trigger, { passive: true, once: true });
+    }
+
+    return cleanup;
+  }, []);
+
+  return null;
 }

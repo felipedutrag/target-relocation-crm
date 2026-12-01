@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { Inter, JetBrains_Mono } from "next/font/google";
-import { TooltipProvider } from "@/components/ui/tooltip";
 import { SiteTracker } from "@/components/analytics/site-tracker";
 import { MarketingPixels } from "@/components/analytics/marketing-pixels";
 import { SITE_URL } from "@/lib/site-url";
@@ -43,7 +42,7 @@ export default async function RootLayout({
       <body className="min-h-full bg-background text-foreground font-sans selection:bg-zinc-900 selection:text-white">
         <SiteTracker />
         <MarketingPixels />
-        <TooltipProvider delay={150}>{children}</TooltipProvider>
+        {children}
       </body>
     </html>
   );

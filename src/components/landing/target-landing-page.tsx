@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import {
   ArrowRight,
   Award,
@@ -778,10 +779,13 @@ export function TargetLandingPage({
                   >
                     {post.featured_image_url && (
                       <div className="aspect-[16/9] w-full overflow-hidden bg-zinc-100 border-b border-zinc-200/60">
-                        <img
+                        <Image
                           src={post.featured_image_url}
                           alt={post.title}
+                          width={400}
+                          height={225}
                           loading="lazy"
+                          sizes="(max-width: 768px) 100vw, 400px"
                           className="h-full w-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
                         />
                       </div>

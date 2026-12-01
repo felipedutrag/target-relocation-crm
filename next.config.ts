@@ -7,7 +7,17 @@ const RAILWAY_HOST = "target-relocation-crm-production.up.railway.app";
 const nextConfig: NextConfig = {
   serverExternalPackages: ["node:sqlite"],
   images: {
-    unoptimized: true,
+    formats: ["image/avif", "image/webp"],
+    deviceSizes: [400, 640, 750, 828, 1080, 1200],
+    imageSizes: [64, 128, 256, 384, 400],
+    minimumCacheTTL: 2592000,
+    remotePatterns: [
+      {
+        protocol: "https",
+        hostname: "vjusbszsrfigogalwdbg.supabase.co",
+        pathname: "/storage/v1/object/public/**",
+      },
+    ],
   },
   async redirects() {
     return [

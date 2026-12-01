@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image";
 import { ArrowRight, Calendar, CheckCircle2, Clock, Home, PlayCircle, ShieldCheck, UserCheck } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { BlogSiteChrome } from "@/components/blog/blog-site-chrome";
@@ -221,15 +222,17 @@ export function BlogArticleView({
             </div>
           </div>
 
-          {/* Featured Cover Image with fixed 16:9 box to eliminate CLS */}
+          {/* Featured Cover Image with fixed 16:9 box to eliminate CLS and optimize LCP */}
           {post.featured_image_url && (
-            <figure className="aspect-[16/9] w-full max-h-[460px] overflow-hidden rounded-xl border border-zinc-200/80 bg-zinc-100">
-              <img
+            <figure className="relative aspect-[16/9] w-full max-h-[460px] overflow-hidden rounded-xl border border-zinc-200/80 bg-zinc-100">
+              <Image
                 src={post.featured_image_url}
                 alt={post.featured_image_alt || post.title}
                 width={1200}
                 height={675}
+                priority
                 fetchPriority="high"
+                sizes="(max-width: 768px) 100vw, 896px"
                 className="h-full w-full object-cover"
               />
             </figure>

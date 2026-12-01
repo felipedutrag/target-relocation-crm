@@ -38,9 +38,13 @@ export async function proxy(request: NextRequest) {
     request.cookies.getAll().some((c) => c.name.startsWith("sb-"));
 
   if (!needsAuth) {
-    return NextResponse.next({
+    const res = NextResponse.next({
       request: { headers: requestHeaders },
     });
+    if (request.method === "GET" && !pathname.startsWith("/api/")) {
+      res.headers.set("Cache-Control", "public, s-maxage=300, stale-while-revalidate=3600");
+    }
+    return res;
   }
 
   const response = await updateSession(request, requestHeaders);
