@@ -106,24 +106,45 @@ export async function buildArticleMetadata(slug: string, locale: BlogLocale): Pr
   const ptPath = post.canonical_path || `/${post.slug}`;
   const enPath = `/en/${post.en_slug || post.slug}`;
   const esPath = `/es/${post.es_slug || post.slug}`;
-  const currentPath = locale === "en" ? enPath : locale === "es" ? esPath : ptPath;
+
+  const hasEn = post.has_en_translation;
+  const hasEs = post.has_es_translation;
+  const isUntranslatedLocale =
+    (locale === "en" && !hasEn) || (locale === "es" && !hasEs);
+
+  // Untranslated EN/ES URLs must canonicalize to the PT version and stay out of hreflang
+  const canonicalPath = isUntranslatedLocale
+    ? ptPath
+    : locale === "en"
+      ? enPath
+      : locale === "es"
+        ? esPath
+        : ptPath;
+
+  const languages: Record<string, string> = {
+    "pt-BR": `${SITE_URL}${ptPath}`,
+  };
+  if (hasEn) {
+    languages["en-US"] = `${SITE_URL}${enPath}`;
+  }
+  if (hasEs) {
+    languages["es-MX"] = `${SITE_URL}${esPath}`;
+  }
+
+  const includeHreflang = !isUntranslatedLocale && (hasEn || hasEs);
 
   return {
     title: post.seo_title || post.title,
     description: post.seo_description || post.direct_answer.slice(0, 158),
     alternates: {
-      canonical: `${SITE_URL}${currentPath}`,
-      languages: {
-        "pt-BR": `${SITE_URL}${ptPath}`,
-        "en-US": `${SITE_URL}${enPath}`,
-        "es-MX": `${SITE_URL}${esPath}`,
-      },
+      canonical: `${SITE_URL}${canonicalPath}`,
+      ...(includeHreflang ? { languages } : {}),
     },
     openGraph: {
       title: post.seo_title || post.title,
       description: post.seo_description || post.direct_answer.slice(0, 158),
       type: "article",
-      url: `${SITE_URL}${currentPath}`,
+      url: `${SITE_URL}${canonicalPath}`,
       publishedTime: post.published_at || undefined,
       modifiedTime: post.updated_at,
       images: post.featured_image_url ? [{ url: post.featured_image_url, alt: post.featured_image_alt || post.title }] : undefined,

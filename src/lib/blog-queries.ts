@@ -11,11 +11,26 @@ export interface BlogTranslationBlock {
   content_html?: string | null;
 }
 
+export function hasLocaleTranslation(
+  translations: Partial<Record<"en" | "es", BlogTranslationBlock>> | null | undefined,
+  locale: "en" | "es"
+): boolean {
+  const block = translations?.[locale];
+  if (!block || typeof block !== "object") return false;
+  const hasTitle = Boolean(typeof block.title === "string" && block.title.trim().length > 0);
+  const hasContent = Boolean(
+    typeof block.content_html === "string" && block.content_html.trim().length > 50
+  );
+  return hasTitle && hasContent;
+}
+
 export interface PublicBlogIndexItem {
   id: number;
   slug: string;
   en_slug: string | null;
   es_slug: string | null;
+  has_en_translation: boolean;
+  has_es_translation: boolean;
   canonical_path: string;
   href: string;
   title: string;
@@ -93,10 +108,10 @@ export async function getPublishedBlogIndex(locale: BlogLocale): Promise<PublicB
     if (error || !data) return [];
 
     return data.map((row) => {
+      const translations =
+        (row.translations_json as Partial<Record<"en" | "es", BlogTranslationBlock>> | null) ?? null;
       const tr =
-        locale === "en" || locale === "es"
-          ? ((row.translations_json as Record<string, BlogTranslationBlock> | null)?.[locale] ?? null)
-          : null;
+        locale === "en" || locale === "es" ? (translations?.[locale] ?? null) : null;
 
       const localizedTitle = tr?.title?.trim() || row.question_headline || row.title;
       const localizedAnswer = tr?.direct_answer?.trim() || row.direct_answer;
@@ -107,6 +122,8 @@ export async function getPublishedBlogIndex(locale: BlogLocale): Promise<PublicB
         slug: row.slug,
         en_slug: row.en_slug || null,
         es_slug: row.es_slug || null,
+        has_en_translation: hasLocaleTranslation(translations, "en"),
+        has_es_translation: hasLocaleTranslation(translations, "es"),
         canonical_path: canonical,
         href: getLocalizedHref(row, locale),
         title: localizedTitle,
@@ -170,10 +187,10 @@ export async function getPublishedPostBySlug(
 
     if (!row) return null;
 
+    const translations =
+      (row.translations_json as Partial<Record<"en" | "es", BlogTranslationBlock>> | null) ?? {};
     const tr =
-      locale === "en" || locale === "es"
-        ? ((row.translations_json as Record<string, BlogTranslationBlock> | null)?.[locale] ?? null)
-        : null;
+      locale === "en" || locale === "es" ? (translations?.[locale] ?? null) : null;
 
     const ptCanonical = getPtCanonicalPath(row as { slug: string; canonical_path?: string; wp_post_id?: number | null });
     const localizedTitle = tr?.title?.trim() || String(row.question_headline || row.title);
@@ -185,6 +202,8 @@ export async function getPublishedPostBySlug(
       slug: String(row.slug),
       en_slug: row.en_slug ? String(row.en_slug) : null,
       es_slug: row.es_slug ? String(row.es_slug) : null,
+      has_en_translation: hasLocaleTranslation(translations, "en"),
+      has_es_translation: hasLocaleTranslation(translations, "es"),
       canonical_path: ptCanonical,
       href: getLocalizedHref(
         {
@@ -237,16 +256,18 @@ export async function getPublishedPostBySlug(
       .limit(3);
 
     const related: PublicBlogIndexItem[] = (relatedRows || []).map((r) => {
+      const rTranslations =
+        (r.translations_json as Partial<Record<"en" | "es", BlogTranslationBlock>> | null) ?? null;
       const rTr =
-        locale === "en" || locale === "es"
-          ? ((r.translations_json as Record<string, BlogTranslationBlock> | null)?.[locale] ?? null)
-          : null;
+        locale === "en" || locale === "es" ? (rTranslations?.[locale] ?? null) : null;
       const rTitle = rTr?.title?.trim() || r.question_headline || r.title;
       return {
         id: r.id,
         slug: r.slug,
         en_slug: r.en_slug || null,
         es_slug: r.es_slug || null,
+        has_en_translation: hasLocaleTranslation(rTranslations, "en"),
+        has_es_translation: hasLocaleTranslation(rTranslations, "es"),
         canonical_path: getPtCanonicalPath(r),
         href: getLocalizedHref(r, locale),
         title: rTitle,

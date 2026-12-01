@@ -46,20 +46,28 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const articleEntries: MetadataRoute.Sitemap = [];
   for (const p of posts) {
     const ptUrl = `${SITE_URL}${p.canonical_path || `/${p.slug}`}`;
-    const enUrl = p.en_slug ? `${SITE_URL}/en/${p.en_slug}` : `${SITE_URL}/en/${p.slug}`;
-    const esUrl = p.es_slug ? `${SITE_URL}/es/${p.es_slug}` : `${SITE_URL}/es/${p.slug}`;
+    const enUrl = `${SITE_URL}/en/${p.en_slug || p.slug}`;
+    const esUrl = `${SITE_URL}/es/${p.es_slug || p.slug}`;
     const lastMod = p.updated_at ? new Date(p.updated_at) : now;
-    const languages = { "pt-BR": ptUrl, "en-US": enUrl, "es-MX": esUrl };
+
+    const hasEn = p.has_en_translation;
+    const hasEs = p.has_es_translation;
+
+    const languages: Record<string, string> = { "pt-BR": ptUrl };
+    if (hasEn) languages["en-US"] = enUrl;
+    if (hasEs) languages["es-MX"] = esUrl;
+
+    const alternates = hasEn || hasEs ? { languages } : undefined;
 
     articleEntries.push({
       url: ptUrl,
       lastModified: lastMod,
       changeFrequency: "weekly",
       priority: 0.8,
-      alternates: { languages },
+      ...(alternates ? { alternates } : {}),
     });
 
-    if (p.en_slug) {
+    if (hasEn) {
       articleEntries.push({
         url: enUrl,
         lastModified: lastMod,
@@ -69,7 +77,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       });
     }
 
-    if (p.es_slug) {
+    if (hasEs) {
       articleEntries.push({
         url: esUrl,
         lastModified: lastMod,

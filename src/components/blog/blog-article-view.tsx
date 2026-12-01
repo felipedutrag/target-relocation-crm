@@ -102,6 +102,11 @@ export function BlogArticleView({
   const htmlHasDirectBox = Boolean(post.content_html?.includes("resposta-direta"));
   const blocks = hasHtml ? [] : renderMarkdownBlocks(post.content_markdown || "");
 
+  const isUntranslatedLocale =
+    (locale === "en" && !post.has_en_translation) ||
+    (locale === "es" && !post.has_es_translation);
+  const canonicalHref = isUntranslatedLocale ? ptHref : post.href;
+
   const jsonLdArticle = {
     "@context": "https://schema.org",
     "@type": "Article",
@@ -112,7 +117,7 @@ export function BlogArticleView({
     dateModified: post.updated_at || post.published_at,
     mainEntityOfPage: {
       "@type": "WebPage",
-      "@id": `${siteUrl}${post.href}`,
+      "@id": `${siteUrl}${canonicalHref}`,
     },
     author: {
       "@type": "Person",

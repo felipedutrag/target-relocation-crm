@@ -94,6 +94,30 @@ export async function PATCH(
       if (body[key] !== undefined) updates[key] = body[key];
     }
 
+    if (body.translations_json !== undefined) {
+      if (body.translations_json === null) {
+        updates.translations_json = {};
+      } else if (
+        typeof body.translations_json === "object" &&
+        !Array.isArray(body.translations_json)
+      ) {
+        const existing =
+          current.translations_json &&
+          typeof current.translations_json === "object" &&
+          !Array.isArray(current.translations_json)
+            ? (current.translations_json as Record<string, unknown>)
+            : {};
+        const mergedTranslations: Record<string, unknown> = {
+          ...existing,
+          ...(body.translations_json as Record<string, unknown>),
+        };
+        for (const [locKey, locVal] of Object.entries(mergedTranslations)) {
+          if (locVal === null) delete mergedTranslations[locKey];
+        }
+        updates.translations_json = mergedTranslations;
+      }
+    }
+
     if (updates.status === "published" && !current.published_at) {
       updates.published_at = now;
     }
