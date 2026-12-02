@@ -1,6 +1,7 @@
 "use client";
 
 import { useCrmFetch, useCrmRead } from "@/lib/crm-cache";
+import { ContactBackupImport } from "./contact-backup-import";
 
 import React, { useEffect, useRef, useState } from "react";
 import {
@@ -69,9 +70,10 @@ interface ImportPayload {
 
 interface ImportCenterViewProps {
   onOpenDeal: (dealId: number) => void;
+  canImportContacts: boolean;
 }
 
-export function ImportCenterView({ onOpenDeal }: ImportCenterViewProps) {
+export function ImportCenterView({ onOpenDeal, canImportContacts }: ImportCenterViewProps) {
   const crmFetch = useCrmFetch();
   const readImport = useCrmRead();
   const readFiles = useCrmRead();
@@ -98,15 +100,16 @@ export function ImportCenterView({ onOpenDeal }: ImportCenterViewProps) {
     setSyncing(true);
     setBanner(null);
     try {
-      const res = await crmFetch("/api/import", { method: "POST" });
-      const json = await res.json();
-      if (json.success && json.summary) {
-        const c = json.summary.counts;
-        setBanner(
-          `Sincronização concluída em ${(json.summary.durationMs / 1000).toFixed(2)}s: ${c.deals} negócios, ${c.organizations} organizações, ${c.persons} pessoas, ${c.notes} notas, ${c.activities} atividades, ${c.auditedFiles} arquivos auditados.`
-        );
-      }
-      await loadAll();
+      const [audit, files] = await Promise.all([
+        fetch("/api/import", { cache: "no-store" }),
+        fetch("/api/files?only_local=true&limit=100", { cache: "no-store" }),
+      ]);
+      if (!audit.ok || !files.ok) throw new Error("Não foi possível atualizar os arquivos.");
+      const [auditData, filesData] = await Promise.all([audit.json(), files.json()]);
+      setData(auditData);
+      setLocalFiles(filesData.files || []);
+    } catch {
+      setBanner("Não foi possível atualizar os arquivos.");
     } finally {
       setSyncing(false);
     }
@@ -178,7 +181,7 @@ export function ImportCenterView({ onOpenDeal }: ImportCenterViewProps) {
           </Button>
           <Button size="sm" className="h-8 text-xs gap-1.5" disabled={syncing} onClick={handleResync}>
             <RefreshCw className={`h-3.5 w-3.5 ${syncing ? "animate-spin" : ""}`} />
-            {syncing ? "Sincronizando..." : "Re-sincronizar Pasta"}
+            {syncing ? "Atualizando..." : "Atualizar arquivos"}
           </Button>
         </div>
       </div>
@@ -186,10 +189,12 @@ export function ImportCenterView({ onOpenDeal }: ImportCenterViewProps) {
       {banner && (
         <Alert className="border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-500/40 dark:bg-emerald-500/10 dark:text-emerald-300">
           <CheckCircle2 className="h-4 w-4" />
-          <AlertTitle>Importação Concluída</AlertTitle>
+          <AlertTitle>Arquivos e importação</AlertTitle>
           <AlertDescription className="text-xs">{banner}</AlertDescription>
         </Alert>
       )}
+
+      {canImportContacts && <ContactBackupImport onImported={() => void loadAll()} />}
 
       {/* Dropzone */}
       <div

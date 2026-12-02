@@ -941,7 +941,7 @@ export function CrmShell({
               <ProposalsView onOpenDeal={setSelectedDealId} />
             )}
             {activeTab === "import" && (
-              <ImportCenterView onOpenDeal={setSelectedDealId} />
+              <ImportCenterView onOpenDeal={setSelectedDealId} canImportContacts={["admin", "ops"].includes(currentUser?.role ?? "")} />
             )}
             {activeTab === "ai_chat" && (
               <AiChatView onOpenAiSettings={() => setAiSettingsOpen(true)} />

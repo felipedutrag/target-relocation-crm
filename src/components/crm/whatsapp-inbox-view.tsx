@@ -40,14 +40,20 @@ function ReplyBox({ agent, conversation, onSent }: {
   }
 
   return (
-    <form onSubmit={send} className="shrink-0 border-t border-border/60 px-4 py-3">
+    <form onSubmit={send} className="shrink-0 border-t border-border/60 bg-background px-4 py-3">
       <div className="mx-auto max-w-3xl space-y-2">
         {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
-        <div className="flex items-end gap-2">
+        <div className="flex items-end gap-2 rounded-2xl border border-input bg-muted/20 p-2 focus-within:ring-2 focus-within:ring-ring/50">
           <textarea rows={2} aria-label="Mensagem de WhatsApp" placeholder="Escreva uma mensagem…"
-            className="min-w-0 flex-1 resize-none rounded-lg border border-input bg-background px-3 py-2 text-sm"
+            className="min-w-0 flex-1 resize-none bg-transparent px-3 py-2 text-sm outline-none"
+            onKeyDown={event => {
+              if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                event.currentTarget.form?.requestSubmit();
+              }
+            }}
             value={text} onChange={event => setText(event.target.value)} maxLength={4000} disabled={busy} />
-          <Button type="submit" disabled={busy || !text.trim()}>
+          <Button type="submit" className="shrink-0 rounded-xl" disabled={busy || !text.trim()}>
             <Send className="size-4" /> {busy ? "Enviando…" : "Enviar"}
           </Button>
         </div>

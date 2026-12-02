@@ -307,7 +307,7 @@ export function resolveLabelIds(
   return { labelName: names.join(", "), labelColor: firstColor };
 }
 
-export function parseCsvRecords(content: string): Record<string, string>[] {
+export function parseCsvRecords(content: string, delimiter = ","): Record<string, string>[] {
   const rows: string[][] = [];
   let currentRow: string[] = [];
   let currentField = "";
@@ -329,7 +329,7 @@ export function parseCsvRecords(content: string): Record<string, string>[] {
     } else {
       if (ch === '"') {
         inQuotes = true;
-      } else if (ch === ",") {
+      } else if (ch === delimiter) {
         currentRow.push(currentField);
         currentField = "";
       } else if (ch === "\r") {
