@@ -57,11 +57,6 @@ export interface LandingCopy {
     title: string;
     description: string;
   }[];
-  trusted: {
-    eyebrow: string;
-    counter: string;
-    companies: { name: string; sector: string }[];
-  };
   services: {
     badge: string;
     title: string;
@@ -288,18 +283,6 @@ export const LANDING_COPY: Record<LandingLocale, LandingCopy> = {
           "We operate as a strategic extension of People Mobility & Compliance, with scalable workflows for individual transfers or large deployments.",
       },
     ],
-    trusted: {
-      eyebrow: "Companies that trust Target Relocation",
-      counter: "70+ multinationals in active operation",
-      companies: [
-        { name: "JSL S.A.", sector: "Logistics & Transport" },
-        { name: "BYD Brasil", sector: "Electric Mobility" },
-        { name: "Air France / KLM", sector: "Global Aviation" },
-        { name: "PneuStore", sector: "Operations & Retail" },
-        { name: "Saipem", sector: "Offshore Engineering" },
-        { name: "Colégio Magister", sector: "Education" },
-      ],
-    },
     services: {
       badge: "FULL PORTFOLIO",
       title: "Relocation & Immigration Solutions",
@@ -710,18 +693,6 @@ export const LANDING_COPY: Record<LandingLocale, LandingCopy> = {
           "Operamos como extensión estratégica de People Mobility & Compliance, con flujos escalables para traslados individuales o grandes despliegues.",
       },
     ],
-    trusted: {
-      eyebrow: "Empresas que confían en Target Relocation",
-      counter: "+70 multinacionales en operación",
-      companies: [
-        { name: "JSL S.A.", sector: "Logística & Transporte" },
-        { name: "BYD Brasil", sector: "Movilidad Eléctrica" },
-        { name: "Air France / KLM", sector: "Aviación Global" },
-        { name: "PneuStore", sector: "Operaciones & Retail" },
-        { name: "Saipem", sector: "Ingeniería Offshore" },
-        { name: "Colégio Magister", sector: "Educación" },
-      ],
-    },
     services: {
       badge: "PORTAFOLIO COMPLETO",
       title: "Soluciones de Relocation e Inmigración",
@@ -1132,18 +1103,6 @@ export const LANDING_COPY: Record<LandingLocale, LandingCopy> = {
           "Operamos como extensão estratégica de People Mobility & Compliance, com fluxos escaláveis para projetos individuais ou grandes implantações.",
       },
     ],
-    trusted: {
-      eyebrow: "Empresas que confiam na Target Relocation",
-      counter: "+70 multinacionais em operação",
-      companies: [
-        { name: "JSL S.A.", sector: "Logística & Transporte" },
-        { name: "BYD Brasil", sector: "Mobilidade Elétrica" },
-        { name: "Air France / KLM", sector: "Aviação Global" },
-        { name: "PneuStore", sector: "Operações & Varejo" },
-        { name: "Saipem", sector: "Engenharia Offshore" },
-        { name: "Colégio Magister", sector: "Educação" },
-      ],
-    },
     services: {
       badge: "PORTFÓLIO COMPLETO",
       title: "Soluções de Relocação e Imigração",

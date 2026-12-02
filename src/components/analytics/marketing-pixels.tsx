@@ -101,7 +101,7 @@ function injectTrackingScripts() {
 }
 
 function track(tag: Tag, ...args: unknown[]) {
-  if (!scriptsInjected) injectTrackingScripts();
+  if (!scriptsInjected && document.readyState === "complete") injectTrackingScripts();
   const send = window[tag];
   if (typeof send === "function") send(...args);
   else pendingEvents[tag].push(args);
@@ -139,36 +139,36 @@ export function fireLeadConversion(origin?: string, { googleAds = true } = {}) {
   }
 }
 
-/**
- * Loads GA4, Google Ads, Meta Pixel, and Microsoft Clarity only on first user
- * interaction (scroll/touch/click/keydown) or after 3s — whichever comes first —
- * eliminating main-thread blocking during initial mobile PageSpeed load.
- */
+export function isWhatsAppLink(href: string): boolean {
+  const url = URL.parse(href);
+  return !!url && (url.protocol === "whatsapp:" || (url.protocol === "https:" &&
+    (url.hostname === "wa.me" || url.hostname === "whatsapp.com" || url.hostname.endsWith(".whatsapp.com"))));
+}
+
 export function MarketingPixels() {
   useEffect(() => {
-    if (scriptsInjected) return;
     if (!GA4_ID && !GOOGLE_ADS_ID && !META_PIXEL_ID && !CLARITY_ID) return;
-
-    const trigger = () => {
-      cleanup();
-      injectTrackingScripts();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const load = () => {
+      if (pendingEvents.gtag.length || pendingEvents.fbq.length) injectTrackingScripts();
+      else timer = setTimeout(injectTrackingScripts, 5000);
     };
-
-    const events: Array<keyof WindowEventMap> = ["pointerdown", "keydown", "scroll", "touchstart"];
-    const timer = window.setTimeout(trigger, 3000);
-
-    function cleanup() {
-      window.clearTimeout(timer);
-      for (const ev of events) {
-        window.removeEventListener(ev, trigger);
+    const onClick = (event: MouseEvent) => {
+      if (!event.defaultPrevented && event.target instanceof Element) {
+        const link = event.target.closest("a");
+        if (link && isWhatsAppLink(link.href)) fireGoogleAdsConversion();
       }
+    };
+    if (!scriptsInjected) {
+      if (document.readyState === "complete") load();
+      else window.addEventListener("load", load, { once: true });
     }
-
-    for (const ev of events) {
-      window.addEventListener(ev, trigger, { passive: true, once: true });
-    }
-
-    return cleanup;
+    window.addEventListener("click", onClick, { passive: true });
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("load", load);
+      window.removeEventListener("click", onClick);
+    };
   }, []);
 
   return null;

@@ -10,6 +10,14 @@ export interface BlogTranslationBlock {
   seo_description?: string | null;
   direct_answer?: string | null;
   content_html?: string | null;
+  faq_schema_json?: Array<{ question: string; answer: string }> | null;
+}
+
+function validFaq(value: unknown): Array<{ question: string; answer: string }> {
+  return Array.isArray(value) ? value.filter(item =>
+    item && typeof item.question === "string" && item.question.trim() &&
+    typeof item.answer === "string" && item.answer.trim()
+  ) : [];
 }
 
 export function hasLocaleTranslation(
@@ -79,7 +87,8 @@ function getPtCanonicalPath(row: {
   canonical_path?: string | null;
   wp_post_id?: number | null;
 }): string {
-  if (row.canonical_path?.trim()) return row.canonical_path.trim();
+  const canonical = row.canonical_path?.trim();
+  if (canonical?.startsWith("/") && !canonical.startsWith("//") && !canonical.includes("\\")) return canonical;
   return row.wp_post_id ? `/${row.slug}` : `/blog/${row.slug}`;
 }
 
@@ -142,7 +151,7 @@ async function fetchPublishedBlogIndex(locale: BlogLocale): Promise<PublicBlogIn
         updated_at: row.updated_at,
         utm_campaign: row.utm_campaign || null,
       };
-    });
+    }).filter(post => locale === "pt" || (locale === "en" ? post.has_en_translation : post.has_es_translation));
   } catch {
     return [];
   }
@@ -201,7 +210,7 @@ async function fetchPublishedPostBySlug(
 
     const ptCanonical = getPtCanonicalPath(row as { slug: string; canonical_path?: string; wp_post_id?: number | null });
     const localizedTitle = tr?.title?.trim() || String(row.question_headline || row.title);
-    const localizedAnswer = tr?.direct_answer?.trim() || String(row.direct_answer || "");
+    const localizedAnswer = tr?.direct_answer?.trim() || (tr ? "" : String(row.direct_answer || ""));
     const localizedHtml = tr?.content_html?.trim() || (row.content_html ? String(row.content_html) : null);
 
     const post: PublicBlogArticle = {
@@ -231,18 +240,16 @@ async function fetchPublishedPostBySlug(
       category: String(row.category || "Imigração Corporativa"),
       featured_image_url: row.featured_image_url ? String(row.featured_image_url) : null,
       featured_image_alt: row.featured_image_alt ? String(row.featured_image_alt) : localizedTitle,
-      faq_schema_json: Array.isArray(row.faq_schema_json)
-        ? (row.faq_schema_json as Array<{ question: string; answer: string }>)
-        : [],
+      faq_schema_json: validFaq(tr ? tr.faq_schema_json : row.faq_schema_json),
       youtube_embed_url: row.youtube_embed_url ? String(row.youtube_embed_url) : null,
       author_name: String(row.author_name || "Klaus Duailibi"),
       author_role: String(row.author_role || "Target Relocation"),
       reading_time_min: Number(row.reading_time_min || 3),
       word_count: Number(row.word_count || 0),
       technical_reviewed: Boolean(row.technical_reviewed),
-      seo_title: tr?.seo_title?.trim() || (row.seo_title ? String(row.seo_title) : localizedTitle),
+      seo_title: tr?.seo_title?.trim() || (tr ? localizedTitle : String(row.seo_title || localizedTitle)),
       seo_description:
-        tr?.seo_description?.trim() || (row.seo_description ? String(row.seo_description) : localizedAnswer),
+        tr?.seo_description?.trim() || (tr ? localizedAnswer : String(row.seo_description || localizedAnswer)),
       focus_keyword: row.focus_keyword ? String(row.focus_keyword) : null,
       wp_post_id: row.wp_post_id ? Number(row.wp_post_id) : null,
       published_at: row.published_at ? String(row.published_at) : null,
@@ -294,7 +301,7 @@ async function fetchPublishedPostBySlug(
       };
     });
 
-    return { post, related };
+    return { post, related: related.filter(item => locale === "pt" || (locale === "en" ? item.has_en_translation : item.has_es_translation)) };
   } catch {
     return null;
   }

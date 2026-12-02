@@ -55,7 +55,10 @@ export async function PATCH(
     if (auth.errorResponse) return auth.errorResponse;
 
     const { slug } = await context.params;
-    const body = (await req.json()) as Record<string, unknown>;
+    const body = await req.json().catch(() => null) as Record<string, unknown> | null;
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      return NextResponse.json({ error: "Envie um objeto JSON válido." }, { status: 400 });
+    }
 
     const { data: current } = await auth.supabase
       .from("blog_posts")
@@ -108,14 +111,40 @@ export async function PATCH(
           !Array.isArray(current.translations_json)
             ? (current.translations_json as Record<string, unknown>)
             : {};
-        const mergedTranslations: Record<string, unknown> = {
-          ...existing,
-          ...(body.translations_json as Record<string, unknown>),
-        };
-        for (const [locKey, locVal] of Object.entries(mergedTranslations)) {
-          if (locVal === null) delete mergedTranslations[locKey];
+        const mergedTranslations = { ...existing };
+        for (const [locale, block] of Object.entries(body.translations_json)) {
+          if (locale !== "en" && locale !== "es") {
+            return NextResponse.json({ error: "Os idiomas disponíveis são en e es." }, { status: 400 });
+          }
+          if (block === null) {
+            delete mergedTranslations[locale];
+            continue;
+          }
+          if (!block || typeof block !== "object" || Array.isArray(block)) {
+            return NextResponse.json({ error: `A tradução ${locale} deve ser um objeto.` }, { status: 400 });
+          }
+          const translation = block as Record<string, unknown>;
+          for (const field of ["title", "direct_answer", "content_html", "seo_title", "seo_description", "slug"]) {
+            const value = translation[field];
+            if (value != null && typeof value !== "string") {
+              return NextResponse.json({ error: `${locale}.${field} deve ser texto.` }, { status: 400 });
+            }
+          }
+          if (translation.slug != null && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(translation.slug as string)) {
+            return NextResponse.json({ error: `Slug inválido para ${locale}.` }, { status: 400 });
+          }
+          const currentBlock = existing[locale];
+          mergedTranslations[locale] = {
+            ...(currentBlock && typeof currentBlock === "object" && !Array.isArray(currentBlock) ? currentBlock : {}),
+            ...translation,
+          };
+          if (typeof translation.slug === "string" && updates[`${locale}_slug`] === undefined) {
+            updates[`${locale}_slug`] = translation.slug;
+          }
         }
         updates.translations_json = mergedTranslations;
+      } else {
+        return NextResponse.json({ error: "translations_json deve ser um objeto." }, { status: 400 });
       }
     }
 
@@ -157,15 +186,20 @@ export async function PATCH(
       );
     }
 
-    const { data, error } = await auth.supabase
+    let save = auth.supabase
       .from("blog_posts")
       .update(updates)
-      .eq("slug", slug)
+      .eq("slug", slug);
+    if (body.translations_json !== undefined) {
+      save = current.updated_at == null ? save.is("updated_at", null) : save.eq("updated_at", current.updated_at);
+    }
+    const { data, error } = await save
       .select("*")
-      .single();
+      .maybeSingle();
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-    revalidateTag("blog-posts", "max");
+    if (!data) return NextResponse.json({ error: "O artigo foi atualizado em outra sessão. Recarregue e tente novamente." }, { status: 409 });
+    revalidateTag("blog-posts", { expire: 0 });
     return NextResponse.json({ success: true, post: data });
   } catch (error) {
     return NextResponse.json({ error: String(error) }, { status: 500 });

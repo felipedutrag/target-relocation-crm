@@ -1,9 +1,9 @@
-import { TargetLandingPage } from "@/components/landing/target-landing-page";
-import { getLatestLandingPosts } from "@/lib/blog-queries";
+import { PublicHome } from "@/components/landing/public-home";
+import { getHomeMetadata } from "@/lib/home-metadata";
 
 export const revalidate = 300;
+export const metadata = getHomeMetadata("pt");
 
-export default async function HomePage() {
-  const latestBlogPosts = await getLatestLandingPosts(3);
-  return <TargetLandingPage latestBlogPosts={latestBlogPosts} />;
+export default function HomePage() {
+  return <PublicHome locale="pt" />;
 }

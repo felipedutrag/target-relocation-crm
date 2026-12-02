@@ -122,7 +122,7 @@ export function BlogSiteChrome({ locale, alternateHrefs, children }: BlogSiteChr
           <div className="flex items-center gap-2">
             <a
               href="tel:+551125946276"
-              className="hidden xl:inline-flex items-center gap-1.5 font-mono text-[11px] text-zinc-500 hover:text-zinc-900 mr-1"
+              className="hidden xl:inline-flex items-center gap-1.5 font-mono text-[11px] text-zinc-600 hover:text-zinc-900 mr-1"
             >
               <Phone className="size-3" />
               (11) 2594-6276
@@ -133,15 +133,16 @@ export function BlogSiteChrome({ locale, alternateHrefs, children }: BlogSiteChr
               aria-label="Idioma / Language"
               className="inline-flex items-center rounded-lg border border-zinc-200/90 bg-zinc-100/80 p-0.5"
             >
-              <Globe2 className="ml-1.5 mr-1 size-3 text-zinc-400 shrink-0 hidden sm:block" />
+              <Globe2 className="ml-1.5 mr-1 size-3 text-zinc-600 shrink-0 hidden sm:block" />
               {langLinks.map((item) => {
                 const active = locale === item.code;
                 return (
                   <Link
                     key={item.code}
                     href={item.href}
-                    className={`rounded-md px-2 py-1 font-mono text-[11px] font-medium transition-all ${
-                      active ? "bg-white text-zinc-950 shadow-xs" : "text-zinc-500 hover:text-zinc-900"
+                    aria-current={active ? "page" : undefined}
+                    className={`inline-flex min-h-9 min-w-9 items-center justify-center rounded-md px-2 py-1 font-mono sm:min-h-7 text-[11px] font-medium transition-all ${
+                      active ? "bg-white text-zinc-950 shadow-xs" : "text-zinc-600 hover:text-zinc-900"
                     }`}
                   >
                     {item.label}
@@ -160,7 +161,7 @@ export function BlogSiteChrome({ locale, alternateHrefs, children }: BlogSiteChr
             <Button
               size="icon"
               variant="ghost"
-              className="lg:hidden size-8 text-zinc-700"
+              className="lg:hidden size-11 text-zinc-700"
               onClick={() => setMobileOpen((v) => !v)}
               aria-label="Menu"
             >
@@ -196,7 +197,7 @@ export function BlogSiteChrome({ locale, alternateHrefs, children }: BlogSiteChr
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
             <div className="space-y-2">
               <img src="/target-logo.png" alt="Target Relocation" width={276} height={120} className="h-8 w-auto object-contain" />
-              <p className="text-xs text-zinc-500 max-w-md">{t.tagline}</p>
+              <p className="text-xs text-zinc-600 max-w-md">{t.tagline}</p>
             </div>
             <div className="flex flex-wrap items-center gap-5 text-xs font-medium text-zinc-600">
               <Link href="/#servicos" className="hover:text-zinc-950">
@@ -217,7 +218,7 @@ export function BlogSiteChrome({ locale, alternateHrefs, children }: BlogSiteChr
             </div>
           </div>
           <Separator className="my-6 bg-zinc-100" />
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-zinc-400">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-zinc-600">
             <span>© {new Date().getFullYear()} Target Relocation. Todos os direitos reservados.</span>
             <span className="font-mono">{t.stackNote}</span>
           </div>

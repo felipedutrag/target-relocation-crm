@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { ShieldCheck } from "lucide-react";
 import { BlogSiteChrome } from "@/components/blog/blog-site-chrome";
 import { BlogListClient } from "@/components/blog/blog-list-client";
@@ -63,6 +63,7 @@ export function getIndexMetadata(locale: BlogLocale): Metadata {
         "pt-BR": `${SITE_URL}/blog`,
         "en-US": `${SITE_URL}/en/blog`,
         "es-MX": `${SITE_URL}/es/blog`,
+        "x-default": `${SITE_URL}/blog`,
       },
     },
   };
@@ -123,6 +124,7 @@ export async function buildArticleMetadata(slug: string, locale: BlogLocale): Pr
 
   const languages: Record<string, string> = {
     "pt-BR": `${SITE_URL}${ptPath}`,
+    "x-default": `${SITE_URL}${ptPath}`,
   };
   if (hasEn) {
     languages["en-US"] = `${SITE_URL}${enPath}`;
@@ -131,7 +133,7 @@ export async function buildArticleMetadata(slug: string, locale: BlogLocale): Pr
     languages["es-MX"] = `${SITE_URL}${esPath}`;
   }
 
-  const includeHreflang = !isUntranslatedLocale && (hasEn || hasEs);
+  const includeHreflang = !isUntranslatedLocale;
 
   return {
     title: post.seo_title || post.title,
@@ -162,6 +164,10 @@ export async function renderArticlePage(slug: string, locale: BlogLocale) {
   const found = await getPublishedPostBySlug(slug, locale);
   if (!found) {
     notFound();
+  }
+  if ((locale === "en" && !found.post.has_en_translation) ||
+      (locale === "es" && !found.post.has_es_translation)) {
+    redirect(found.post.canonical_path);
   }
   return <BlogArticleView post={found.post} related={found.related} locale={locale} />;
 }

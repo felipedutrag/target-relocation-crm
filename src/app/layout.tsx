@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { Inter, JetBrains_Mono } from "next/font/google";
-import { SiteTracker } from "@/components/analytics/site-tracker";
+import { DeferredSiteTracker } from "@/components/analytics/deferred-site-tracker";
 import { MarketingPixels } from "@/components/analytics/marketing-pixels";
 import { SITE_URL } from "@/lib/site-url";
 import "./globals.css";
@@ -40,7 +40,7 @@ export default async function RootLayout({
       suppressHydrationWarning
     >
       <body className="min-h-full bg-background text-foreground font-sans selection:bg-zinc-900 selection:text-white">
-        <SiteTracker />
+        <DeferredSiteTracker />
         <MarketingPixels />
         {children}
       </body>

@@ -42,7 +42,10 @@ export async function proxy(request: NextRequest) {
       request: { headers: requestHeaders },
     });
     if (request.method === "GET" && !pathname.startsWith("/api/")) {
-      res.headers.set("Cache-Control", "public, s-maxage=300, stale-while-revalidate=3600");
+      const localizedArticle = /^\/(en|es)\/(?!blog\/?$)[^/]+\/?$/.test(pathname);
+      res.headers.set("Cache-Control", localizedArticle
+        ? "public, s-maxage=60"
+        : "public, s-maxage=300, stale-while-revalidate=3600");
     }
     return res;
   }

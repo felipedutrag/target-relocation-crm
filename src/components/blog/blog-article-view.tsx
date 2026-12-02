@@ -159,11 +159,11 @@ export function BlogArticleView({
   };
 
   return (
-    <BlogSiteChrome locale={locale} alternateHrefs={{ pt: ptHref, en: enHref, es: esHref }}>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLdArticle) }} />
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLdBreadcrumb) }} />
+    <BlogSiteChrome locale={locale} alternateHrefs={{ pt: ptHref, en: post.has_en_translation ? enHref : "/en/blog", es: post.has_es_translation ? esHref : "/es/blog" }}>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLdArticle).replace(/</g, "\\u003c") }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLdBreadcrumb).replace(/</g, "\\u003c") }} />
       {jsonLdFaq && (
-        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLdFaq) }} />
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLdFaq).replace(/</g, "\\u003c") }} />
       )}
 
       <main className="mx-auto max-w-4xl px-4 py-10 sm:px-6 space-y-8">

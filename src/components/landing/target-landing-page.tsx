@@ -52,8 +52,6 @@ import type { LandingBlogPreview } from "@/lib/blog-queries";
 import { PUBLIC_SERVICES_CATALOG } from "@/lib/public-services";
 import { fireLeadConversion } from "@/components/analytics/marketing-pixels";
 
-// Faixa "empresas que confiam" oculta: os nomes atuais nao sao clientes reais. Trocar para true apos atualizar a lista.
-const SHOW_TRUSTED_COMPANIES = false;
 import {
   LANDING_COPY,
   LANDING_LOCALES,
@@ -64,6 +62,8 @@ interface TargetLandingPageProps {
   onEnterCrm?: (initialDealId?: number) => void;
   onOpenLogin?: () => void;
   latestBlogPosts?: LandingBlogPreview[];
+  initialLocale?: LandingLocale;
+  localizedUrls?: boolean;
 }
 
 const PILLAR_ICONS = [BadgeCheck, Globe2, HeartHandshake] as const;
@@ -100,12 +100,10 @@ function LanguageSwitcher({
   locale,
   onChange,
   ariaLabel,
-  compact = false,
 }: {
   locale: LandingLocale;
   onChange: (next: LandingLocale) => void;
   ariaLabel: string;
-  compact?: boolean;
 }) {
   return (
     <div
@@ -113,7 +111,7 @@ function LanguageSwitcher({
       aria-label={ariaLabel}
       className="inline-flex items-center rounded-lg border border-zinc-200/90 bg-zinc-100/80 p-0.5"
     >
-      <Globe2 className="ml-1.5 mr-1 size-3 text-zinc-400 shrink-0 hidden sm:block" />
+      <Globe2 className="ml-1.5 mr-1 size-3 text-zinc-600 shrink-0 hidden sm:block" />
       {LANDING_LOCALES.map((loc) => {
         const active = locale === loc.code;
         return (
@@ -122,14 +120,15 @@ function LanguageSwitcher({
             type="button"
             onClick={() => onChange(loc.code)}
             aria-pressed={active}
+            aria-label={loc.label}
             title={loc.label}
-            className={`rounded-md px-2 py-1 font-mono text-[11px] font-medium transition-all cursor-pointer ${
+            className={`min-h-9 min-w-9 rounded-md px-2 py-1 font-mono text-[11px] font-medium transition-all cursor-pointer sm:min-h-7 ${
               active
                 ? "bg-white text-zinc-950 shadow-xs"
-                : "text-zinc-500 hover:text-zinc-900"
+                : "text-zinc-600 hover:text-zinc-900"
             }`}
           >
-            {compact ? loc.short : loc.short}
+            {loc.short}
           </button>
         );
       })}
@@ -141,6 +140,8 @@ export function TargetLandingPage({
   onEnterCrm,
   onOpenLogin,
   latestBlogPosts = [],
+  initialLocale = "pt",
+  localizedUrls = false,
 }: TargetLandingPageProps) {
   const handleEnterCrm = (dealId?: number) => {
     if (onEnterCrm) onEnterCrm(dealId);
@@ -151,7 +152,13 @@ export function TargetLandingPage({
     else window.location.href = "/login";
   };
 
-  const [locale, setLocale] = useState<LandingLocale>("pt");
+  const [locale, setLocale] = useState<LandingLocale>(initialLocale);
+  const blogHref = locale === "pt" ? "/blog" : `/${locale}/blog`;
+  const changeLocale = (next: LandingLocale) => {
+    if (next === locale) return;
+    if (localizedUrls) window.location.assign(next === "pt" ? "/" : `/${next}`);
+    else setLocale(next);
+  };
   const [heroIndex, setHeroIndex] = useState(0);
   const [openFaq, setOpenFaq] = useState<number>(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -173,13 +180,6 @@ export function TargetLandingPage({
   useEffect(() => {
     document.documentElement.lang = t.htmlLang;
   }, [t.htmlLang]);
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setHeroIndex((prev) => (prev + 1) % t.hero.modes.length);
-    }, 7000);
-    return () => clearInterval(timer);
-  }, [t.hero.modes.length]);
 
   const currentHero = t.hero.modes[heroIndex] ?? t.hero.modes[0];
   const selectedServiceOption =
@@ -266,7 +266,7 @@ export function TargetLandingPage({
               <a href="#sobre" className="hover:text-zinc-950 transition-colors">
                 {t.nav.about}
               </a>
-              <a href="/blog" className="hover:text-zinc-950 transition-colors">
+              <a href={blogHref} className="hover:text-zinc-950 transition-colors">
                 {t.nav.insights}
               </a>
               <a href="#faq" className="hover:text-zinc-950 transition-colors">
@@ -278,7 +278,7 @@ export function TargetLandingPage({
           <div className="flex items-center gap-2">
             <a
               href="tel:+551125946276"
-              className="hidden xl:inline-flex items-center gap-1.5 font-mono text-[11px] text-zinc-500 hover:text-zinc-900 mr-1"
+              className="hidden xl:inline-flex items-center gap-1.5 font-mono text-[11px] text-zinc-600 hover:text-zinc-900 mr-1"
             >
               <Phone className="size-3" />
               (11) 2594-6276
@@ -286,7 +286,7 @@ export function TargetLandingPage({
 
             <LanguageSwitcher
               locale={locale}
-              onChange={setLocale}
+              onChange={changeLocale}
               ariaLabel={t.nav.languageLabel}
             />
 
@@ -303,7 +303,9 @@ export function TargetLandingPage({
               size="icon"
               variant="ghost"
               aria-label="Menu"
-              className="lg:hidden size-8 text-zinc-700"
+              aria-expanded={mobileMenuOpen}
+              aria-controls="landing-mobile-menu"
+              className="lg:hidden size-11 text-zinc-700"
               onClick={() => setMobileMenuOpen((v) => !v)}
             >
               {mobileMenuOpen ? <X className="size-4" /> : <Menu className="size-4" />}
@@ -312,14 +314,14 @@ export function TargetLandingPage({
         </div>
 
         {mobileMenuOpen && (
-          <div className="border-t border-zinc-200 bg-white px-4 py-3 lg:hidden space-y-3">
+          <div id="landing-mobile-menu" className="border-t border-zinc-200 bg-white px-4 py-3 lg:hidden space-y-3">
             <div className="flex flex-col gap-2 text-xs font-medium text-zinc-600">
               {t.nav.mobileLinks.map(([href, label]) => (
                 <a
                   key={href}
-                  href={href}
+                  href={href === "/blog" ? blogHref : href}
                   onClick={() => setMobileMenuOpen(false)}
-                  className="py-1.5 hover:text-zinc-950"
+                  className="flex min-h-11 items-center hover:text-zinc-950"
                 >
                   {label}
                 </a>
@@ -339,9 +341,8 @@ export function TargetLandingPage({
               </a>
               <LanguageSwitcher
                 locale={locale}
-                onChange={setLocale}
+                onChange={changeLocale}
                 ariaLabel={t.nav.languageLabel}
-                compact
               />
             </div>
           </div>
@@ -368,8 +369,8 @@ export function TargetLandingPage({
             >
               <span className="size-1.5 shrink-0 rounded-full bg-amber-500" />
               <span className="truncate">{currentHero.tag}</span>
-              <span className="hidden sm:inline shrink-0 text-zinc-400">•</span>
-              <span className="hidden sm:inline shrink-0 font-mono text-[11px] text-zinc-500">
+              <span className="hidden sm:inline shrink-0 text-zinc-600">•</span>
+              <span className="hidden sm:inline shrink-0 font-mono text-[11px] text-zinc-600">
                 {t.hero.locationTag}
               </span>
             </button>
@@ -416,10 +417,13 @@ export function TargetLandingPage({
                   type="button"
                   onClick={() => setHeroIndex(idx)}
                   aria-label={m.tag}
-                  className={`h-1.5 rounded-full transition-all cursor-pointer ${
-                    idx === heroIndex ? "w-8 bg-zinc-900" : "w-2 bg-zinc-300 hover:bg-zinc-400"
-                  }`}
-                />
+                  aria-pressed={idx === heroIndex}
+                  className="grid size-9 cursor-pointer place-items-center rounded-md"
+                >
+                  <span className={`h-1.5 rounded-full transition-all ${
+                    idx === heroIndex ? "w-8 bg-zinc-900" : "w-2 bg-zinc-500"
+                  }`} />
+                </button>
               ))}
             </div>
           </div>
@@ -437,7 +441,7 @@ export function TargetLandingPage({
                     <div className="flex size-8 items-center justify-center rounded-lg border border-zinc-200 bg-zinc-50 text-zinc-800">
                       <Icon className="size-4" />
                     </div>
-                    <span className="font-mono text-[11px] text-zinc-400">{pillar.code}</span>
+                    <span className="font-mono text-[11px] text-zinc-600">{pillar.code}</span>
                   </div>
                   <h2 className="text-sm font-semibold text-zinc-950">{pillar.title}</h2>
                   <p className="mt-1.5 text-xs leading-relaxed text-zinc-600">
@@ -449,34 +453,6 @@ export function TargetLandingPage({
           </div>
         </div>
       </section>
-
-      {/* TRUSTED COMPANIES STRIP (oculta ate definirmos os clientes reais: SHOW_TRUSTED_COMPANIES) */}
-      {SHOW_TRUSTED_COMPANIES && (
-      <section className="border-b border-zinc-200/80 bg-[#FAFAFA] py-10">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-6">
-            <span className="text-xs font-medium uppercase tracking-wider text-zinc-500">
-              {t.trusted.eyebrow}
-            </span>
-            <span className="font-mono text-[11px] text-zinc-500">{t.trusted.counter}</span>
-          </div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-            {t.trusted.companies.map((c) => (
-              <div
-                key={c.name}
-                className="flex flex-col justify-center rounded-lg border border-zinc-200/80 bg-white px-3.5 py-3 hover:border-zinc-300 transition-colors"
-              >
-                <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-900">
-                  <Building2 className="size-3.5 text-zinc-400" />
-                  <span className="truncate">{c.name}</span>
-                </div>
-                <div className="mt-0.5 truncate text-[11px] text-zinc-500">{c.sector}</div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-      )}
 
       {/* BENTO PORTFOLIO OF 8 SOLUTIONS */}
       <section id="servicos" className="py-16 lg:py-20 bg-[#FAFAFA]">
@@ -519,7 +495,7 @@ export function TargetLandingPage({
                       <div className="flex size-8 items-center justify-center rounded-lg border border-zinc-200 bg-zinc-50 text-zinc-800">
                         <Icon className="size-4" />
                       </div>
-                      <span className="font-mono text-[10px] font-medium text-zinc-400">
+                      <span className="font-mono text-[10px] font-medium text-zinc-600">
                         {svc.tag}
                       </span>
                     </div>
@@ -542,7 +518,7 @@ export function TargetLandingPage({
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-6">
             <div className="space-y-1.5">
-              <span className="font-mono text-[11px] uppercase tracking-wider text-zinc-500">
+              <span className="font-mono text-[11px] uppercase tracking-wider text-zinc-600">
                 {t.catalog.eyebrow}
               </span>
               <h2 className="text-2xl font-semibold tracking-[-0.03em] text-zinc-950">
@@ -636,7 +612,7 @@ export function TargetLandingPage({
             <h2 className="text-2xl font-semibold tracking-[-0.03em] text-white sm:text-4xl">
               {t.process.title}
             </h2>
-            <p className="text-sm text-zinc-400 leading-relaxed">{t.process.subtitle}</p>
+            <p className="text-sm text-zinc-300 leading-relaxed">{t.process.subtitle}</p>
           </div>
 
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -656,7 +632,7 @@ export function TargetLandingPage({
                     </div>
                   </div>
                   <h3 className="text-sm font-semibold text-white mb-1.5">{st.title}</h3>
-                  <p className="text-xs leading-relaxed text-zinc-400">{st.description}</p>
+                  <p className="text-xs leading-relaxed text-zinc-300">{st.description}</p>
                 </div>
               );
             })}
@@ -669,7 +645,7 @@ export function TargetLandingPage({
         <div className="mx-auto max-w-6xl px-4 sm:px-6 space-y-16">
           <div className="grid gap-10 lg:grid-cols-12 items-start">
             <div className="lg:col-span-6 space-y-4">
-              <span className="font-mono text-[11px] uppercase tracking-wider text-zinc-500">
+              <span className="font-mono text-[11px] uppercase tracking-wider text-zinc-600">
                 {t.about.eyebrow}
               </span>
               <h2 className="text-2xl font-semibold tracking-[-0.03em] text-zinc-950 sm:text-3xl">
@@ -700,7 +676,7 @@ export function TargetLandingPage({
             <div className="lg:col-span-6">
               <div className="rounded-xl border border-zinc-200/80 bg-white p-6 space-y-4">
                 <div>
-                  <div className="text-xs font-semibold uppercase tracking-wider text-zinc-500">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-zinc-600">
                     {t.about.partnersEyebrow}
                   </div>
                   <h3 className="text-base font-semibold text-zinc-950 mt-1">
@@ -741,7 +717,7 @@ export function TargetLandingPage({
                 </div>
                 <div className="border-t border-zinc-100 pt-3">
                   <div className="text-xs font-semibold text-zinc-900">{item.author}</div>
-                  <div className="text-[11px] text-zinc-500">{item.company}</div>
+                  <div className="text-[11px] text-zinc-600">{item.company}</div>
                 </div>
               </div>
             ))}
@@ -754,7 +730,7 @@ export function TargetLandingPage({
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
             <div>
-              <span className="font-mono text-[11px] uppercase tracking-wider text-zinc-500">
+              <span className="font-mono text-[11px] uppercase tracking-wider text-zinc-600">
                 {t.blog.eyebrow}
               </span>
               <h2 className="text-2xl font-semibold tracking-[-0.03em] text-zinc-950">
@@ -770,7 +746,7 @@ export function TargetLandingPage({
           </div>
 
           <div className="grid gap-4 md:grid-cols-3">
-            {locale === "pt" && latestBlogPosts.length > 0
+            {(locale === "pt" || localizedUrls) && latestBlogPosts.length > 0
               ? latestBlogPosts.map((post) => (
                   <a
                     key={post.id}
@@ -800,7 +776,7 @@ export function TargetLandingPage({
                           >
                             <span className="truncate">{post.category}</span>
                           </Badge>
-                          <span className="shrink-0 font-mono text-zinc-400">
+                          <span className="shrink-0 font-mono text-zinc-600">
                             {new Date(post.updated_at).toLocaleDateString("pt-BR")}
                           </span>
                         </div>
@@ -811,7 +787,7 @@ export function TargetLandingPage({
                           {post.direct_answer}
                         </p>
                       </div>
-                      <div className="mt-4 flex items-center justify-between border-t border-zinc-200/70 pt-3 text-[11px] text-zinc-500">
+                      <div className="mt-4 flex items-center justify-between border-t border-zinc-200/70 pt-3 text-[11px] text-zinc-600">
                         <span className="inline-flex items-center gap-1">
                           <BookOpen className="size-3" />
                           {post.reading_time_min} min
@@ -833,12 +809,12 @@ export function TargetLandingPage({
                         <Badge variant="outline" className="bg-white border-zinc-200 text-zinc-700">
                           {post.tag}
                         </Badge>
-                        <span className="font-mono text-zinc-400">{post.date}</span>
+                        <span className="font-mono text-zinc-600">{post.date}</span>
                       </div>
                       <h3 className="text-sm font-semibold text-zinc-950 leading-snug">{post.title}</h3>
                       <p className="text-xs leading-relaxed text-zinc-600">{post.excerpt}</p>
                     </div>
-                    <div className="mt-4 flex items-center justify-between border-t border-zinc-200/70 pt-3 text-[11px] text-zinc-500">
+                    <div className="mt-4 flex items-center justify-between border-t border-zinc-200/70 pt-3 text-[11px] text-zinc-600">
                       <span className="inline-flex items-center gap-1">
                         <BookOpen className="size-3" />
                         {post.readTime}
@@ -860,7 +836,7 @@ export function TargetLandingPage({
       <section id="faq" className="py-16 bg-[#FAFAFA]">
         <div className="mx-auto max-w-3xl px-4 sm:px-6">
           <div className="text-center mb-8 space-y-1.5">
-            <span className="font-mono text-[11px] uppercase tracking-wider text-zinc-500">
+            <span className="font-mono text-[11px] uppercase tracking-wider text-zinc-600">
               {t.faq.eyebrow}
             </span>
             <h2 className="text-2xl font-semibold tracking-[-0.03em] text-zinc-950">
@@ -876,11 +852,12 @@ export function TargetLandingPage({
                   <button
                     type="button"
                     onClick={() => setOpenFaq(isOpen ? -1 : idx)}
+                    aria-expanded={isOpen}
                     className="flex w-full items-center justify-between gap-4 px-5 py-3.5 text-left text-xs sm:text-[13px] font-medium text-zinc-950 hover:bg-zinc-50 cursor-pointer"
                   >
                     <span>{item.q}</span>
                     <ChevronDown
-                      className={`size-4 shrink-0 text-zinc-400 transition-transform ${
+                      className={`size-4 shrink-0 text-zinc-600 transition-transform ${
                         isOpen ? "rotate-180 text-zinc-900" : ""
                       }`}
                     />
@@ -923,7 +900,7 @@ export function TargetLandingPage({
             {/* Left Column: São Paulo HQ & Map */}
             <div className="lg:col-span-5 bg-[#FAFAFA] p-6 sm:p-8 flex flex-col justify-between gap-6">
               <div className="space-y-2">
-                <span className="font-mono text-[11px] uppercase tracking-wider text-amber-600 font-medium">
+                <span className="font-mono text-[11px] uppercase tracking-wider text-amber-800 font-medium">
                   {t.contact.officeEyebrow}
                 </span>
                 <h3 className="text-xl font-semibold tracking-[-0.02em] text-zinc-950">
@@ -1053,14 +1030,14 @@ export function TargetLandingPage({
                   </div>
 
                   <div className="space-y-1.5">
-                    <Label className="text-xs font-medium text-zinc-700">
+                    <Label htmlFor="lp-service" className="text-xs font-medium text-zinc-700">
                       {t.contact.serviceLabel}
                     </Label>
                     <Select
                       value={serviceId}
                       onValueChange={(v) => setServiceId(v ?? "visas")}
                     >
-                      <SelectTrigger className="h-10 w-full rounded-lg border-zinc-200 bg-zinc-50/40 text-xs">
+                      <SelectTrigger id="lp-service" aria-label={t.contact.serviceLabel} className="h-11 w-full rounded-lg border-zinc-200 bg-zinc-50/40 text-xs">
                         <SelectValue>{selectedServiceOption.label}</SelectValue>
                       </SelectTrigger>
                       <SelectContent>
@@ -1120,7 +1097,7 @@ export function TargetLandingPage({
                 height={120}
                 className="h-8 w-auto object-contain"
               />
-              <p className="text-xs text-zinc-500 max-w-md">{t.footer.tagline}</p>
+              <p className="text-xs text-zinc-600 max-w-md">{t.footer.tagline}</p>
             </div>
             <div className="flex flex-wrap items-center gap-5 text-xs font-medium text-zinc-600">
               <a href="#servicos" className="hover:text-zinc-950">
@@ -1154,13 +1131,13 @@ export function TargetLandingPage({
               </button>
               <LanguageSwitcher
                 locale={locale}
-                onChange={setLocale}
+                onChange={changeLocale}
                 ariaLabel={t.nav.languageLabel}
               />
             </div>
           </div>
           <Separator className="my-6 bg-zinc-100" />
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-zinc-400">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-zinc-600">
             <span>{t.footer.copyright(new Date().getFullYear())}</span>
             <span className="font-mono">{t.footer.stackNote}</span>
           </div>

@@ -2,19 +2,7 @@
 
 import { Suspense, useEffect, useRef } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
-import { fireGoogleAdsConversion } from "./marketing-pixels";
-
-function isWhatsAppLink(href: string): boolean {
-  const url = URL.parse(href);
-  return !!url && (
-    url.protocol === "whatsapp:" ||
-    (url.protocol === "https:" && (
-      url.hostname === "wa.me" ||
-      url.hostname === "whatsapp.com" ||
-      url.hostname.endsWith(".whatsapp.com")
-    ))
-  );
-}
+import { isWhatsAppLink } from "./marketing-pixels";
 
 function getOrCreateVisitorId(): string {
   try {
@@ -234,7 +222,6 @@ function SiteTrackerInner() {
       const anchor = target?.closest("a");
       const href = anchor?.getAttribute("href") || "";
       const whatsAppLink = isWhatsAppLink(anchor?.href || "");
-      if (whatsAppLink && !e.defaultPrevented) fireGoogleAdsConversion();
       const txt = (target?.textContent || target?.getAttribute("aria-label") || "").replace(/\s+/g, " ").trim().slice(0, 140);
       const selector = buildSelector(target);
 
