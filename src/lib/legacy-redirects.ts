@@ -201,10 +201,6 @@ const POST_MAP: Array<[string, string]> = [
 function build(): LegacyRedirect[] {
   const list: LegacyRedirect[] = [];
 
-  // Home de idiomas (nao existe /en e /es)
-  list.push({ source: "/en", destination: "/" });
-  list.push({ source: "/es", destination: "/" });
-
   for (const [slug, dest] of Object.entries(PT_SECTIONS)) list.push({ source: `/${slug}`, destination: dest });
   for (const [slug, dest] of Object.entries(EN_SECTIONS)) list.push({ source: `/en/${slug}`, destination: dest });
   for (const [slug, dest] of Object.entries(ES_SECTIONS)) list.push({ source: `/es/${slug}`, destination: dest });

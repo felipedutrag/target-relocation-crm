@@ -22,15 +22,24 @@ function validFaq(value: unknown): Array<{ question: string; answer: string }> {
 
 export function hasLocaleTranslation(
   translations: Partial<Record<"en" | "es", BlogTranslationBlock>> | null | undefined,
-  locale: "en" | "es"
+  locale: "en" | "es",
+  sourceTitles: Array<string | null | undefined> = []
 ): boolean {
   const block = translations?.[locale];
-  if (!block || typeof block !== "object") return false;
-  const hasTitle = Boolean(typeof block.title === "string" && block.title.trim().length > 0);
-  const hasContent = Boolean(
-    typeof block.content_html === "string" && block.content_html.trim().length > 50
-  );
-  return hasTitle && hasContent;
+  if (typeof block?.title !== "string" || !block.title.trim() ||
+      typeof block.content_html !== "string" || block.content_html.trim().length <= 50) return false;
+  const normalize = (text: string) => text.normalize("NFC").trim().replace(/\s+/g, " ").toLowerCase();
+  if (!sourceTitles.some(title => title && normalize(title) === normalize(block.title!))) return true;
+
+  // Legacy import stored Portuguese under EN/ES with the original title.
+  // An unchanged proper name alone does not make a translated article a duplicate.
+  const words = block.content_html.replace(/<[^>]*>/g, " ").toLowerCase().split(/[^\p{L}]+/u);
+  const portuguese = words.filter(word => /^(não|uma|das|dos|pela|pelo|pelos|você|também|aos|são|à|às)$/.test(word)).length;
+  const localized = words.filter(word => (locale === "en"
+    ? /^(the|and|with|for|their|that|from|this)$/
+    : /^(los|las|una|por|para|también|del|sus|que)$/
+  ).test(word)).length;
+  return portuguese < 5 || portuguese * 2 < localized;
 }
 
 export interface PublicBlogIndexItem {
@@ -132,8 +141,8 @@ async function fetchPublishedBlogIndex(locale: BlogLocale): Promise<PublicBlogIn
         slug: row.slug,
         en_slug: row.en_slug || null,
         es_slug: row.es_slug || null,
-        has_en_translation: hasLocaleTranslation(translations, "en"),
-        has_es_translation: hasLocaleTranslation(translations, "es"),
+        has_en_translation: hasLocaleTranslation(translations, "en", [row.title, row.question_headline]),
+        has_es_translation: hasLocaleTranslation(translations, "es", [row.title, row.question_headline]),
         canonical_path: canonical,
         href: getLocalizedHref(row, locale),
         title: localizedTitle,
@@ -218,8 +227,8 @@ async function fetchPublishedPostBySlug(
       slug: String(row.slug),
       en_slug: row.en_slug ? String(row.en_slug) : null,
       es_slug: row.es_slug ? String(row.es_slug) : null,
-      has_en_translation: hasLocaleTranslation(translations, "en"),
-      has_es_translation: hasLocaleTranslation(translations, "es"),
+      has_en_translation: hasLocaleTranslation(translations, "en", [String(row.title ?? ""), String(row.question_headline ?? "")]),
+      has_es_translation: hasLocaleTranslation(translations, "es", [String(row.title ?? ""), String(row.question_headline ?? "")]),
       canonical_path: ptCanonical,
       href: getLocalizedHref(
         {
@@ -280,8 +289,8 @@ async function fetchPublishedPostBySlug(
         slug: r.slug,
         en_slug: r.en_slug || null,
         es_slug: r.es_slug || null,
-        has_en_translation: hasLocaleTranslation(rTranslations, "en"),
-        has_es_translation: hasLocaleTranslation(rTranslations, "es"),
+        has_en_translation: hasLocaleTranslation(rTranslations, "en", [r.title, r.question_headline]),
+        has_es_translation: hasLocaleTranslation(rTranslations, "es", [r.title, r.question_headline]),
         canonical_path: getPtCanonicalPath(r),
         href: getLocalizedHref(r, locale),
         title: rTitle,

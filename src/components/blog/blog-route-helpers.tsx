@@ -138,6 +138,7 @@ export async function buildArticleMetadata(slug: string, locale: BlogLocale): Pr
   return {
     title: post.seo_title || post.title,
     description: post.seo_description || post.direct_answer.slice(0, 158),
+    ...(isUntranslatedLocale ? { robots: { index: false, follow: true } } : {}),
     alternates: {
       canonical: `${SITE_URL}${canonicalPath}`,
       ...(includeHreflang ? { languages } : {}),
