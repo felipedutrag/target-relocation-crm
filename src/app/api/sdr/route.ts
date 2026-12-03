@@ -5,13 +5,17 @@ import { resolveOpenAiClient, TARGET_COMPLIANCE_SYSTEM_PROMPT } from "@/lib/open
 
 export const dynamic = "force-dynamic";
 
+const sdrDate = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit",
+});
+
 export async function GET() {
   try {
     const auth = await requireWorkspaceUser();
     if (auth.errorResponse) return auth.errorResponse;
     const { supabase } = auth;
 
-    const today = new Date().toISOString().slice(0, 10);
+    const today = sdrDate.format(new Date());
 
     const [logsRes, auditsRes, meetingsRes, icpOrgsRes, douQueueRes, inboundQueueRes, aiCfg] = await Promise.all([
       supabase.from("sdr_daily_logs").select("*").order("log_date", { ascending: false }).limit(20),
@@ -63,7 +67,7 @@ export async function POST(req: NextRequest) {
 
     const body = (await req.json()) as Record<string, unknown>;
     const action = String(body.action || "");
-    const today = String(body.log_date || new Date().toISOString().slice(0, 10));
+    const today = String(body.log_date || sdrDate.format(new Date()));
     const nowIso = new Date().toISOString();
     const nowCrm = nowIso.replace("T", " ").slice(0, 19);
 
