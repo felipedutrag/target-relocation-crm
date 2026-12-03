@@ -37,10 +37,16 @@ interface SdrDailyLog {
   emails_sent: number;
   profile_views_processed: number;
   notes: string | null;
+  api4com_calls_made?: number | null;
+  api4com_answered?: number | null;
+  api4com_talk_seconds?: number | null;
+  api4com_audited?: number | null;
+  api4com_average_score?: number | string | null;
 }
 
 interface CallAudit {
   id: number;
+  deal_id?: number | null;
   sdr_name: string;
   lead_company: string | null;
   transcript_or_notes: string;
@@ -81,6 +87,15 @@ const LEAD_ROUTING = [
   { source: "Portais de fornecedor e escolas internacionais", prep: "Anderley", owner: "Anderley Nino" },
 ];
 
+function formatTalkTime(total: number) {
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor(total / 60) % 60;
+  const seconds = total % 60;
+  return [hours, minutes, seconds].map(value => String(value).padStart(2, "0")).join(":");
+}
+
+const averageFormatter = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 1 });
+
 export function SdrOperationsView({
   onOpenDeal,
   onOpenAiSettings,
@@ -118,7 +133,7 @@ export function SdrOperationsView({
 
   const loadData = useCallback(async () => {
     await readCrm("/api/sdr", json => {
-      setToday(json.today || new Date().toISOString().slice(0, 10));
+      setToday(json.today || "");
       setLogs(json.logs || []);
       setAudits(json.audits || []);
       setMeetings(json.meetings || []);
@@ -283,6 +298,9 @@ export function SdrOperationsView({
         ].map((sdr) => {
           const callsPct = Math.min(100, Math.round((sdr.log.calls_made / 40) * 100));
           const convPct = Math.min(100, Math.round((sdr.log.conversations / 8) * 100));
+          const phoneScore = sdr.log.api4com_average_score == null
+            ? "—"
+            : `${averageFormatter.format(Number(sdr.log.api4com_average_score))}/100`;
           return (
             <Card key={sdr.name}>
               <CardHeader className="pb-2">
@@ -297,6 +315,32 @@ export function SdrOperationsView({
                 </div>
               </CardHeader>
               <CardContent className="space-y-4 text-xs">
+                <div className="rounded-lg border border-border px-3 py-2.5">
+                  <div className="mb-2 font-medium">Chamadas pela API4COM</div>
+                  {sdr.log.api4com_calls_made == null ? (
+                    <p className="text-muted-foreground">Aguardando dados de telefonia para este dia.</p>
+                  ) : (
+                    <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                      <div>
+                        <dt className="text-muted-foreground">Feitas</dt>
+                        <dd className="font-mono font-semibold">{sdr.log.api4com_calls_made}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-muted-foreground">Atendidas</dt>
+                        <dd className="font-mono font-semibold">{sdr.log.api4com_answered ?? 0}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-muted-foreground">Tempo falado</dt>
+                        <dd className="font-mono font-semibold">{formatTalkTime(sdr.log.api4com_talk_seconds ?? 0)}</dd>
+                      </div>
+                      <div>
+                        <dt className="text-muted-foreground">Nota média</dt>
+                        <dd className="font-mono font-semibold">{phoneScore}</dd>
+                        <dd className="text-muted-foreground">{sdr.log.api4com_audited ?? 0} avaliadas</dd>
+                      </div>
+                    </dl>
+                  )}
+                </div>
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
                     <span>Ligações Hoje (Meta: 40)</span>
@@ -533,6 +577,20 @@ export function SdrOperationsView({
                   {a.improvements && <div><strong className="text-amber-700 dark:text-amber-400">Ajustes recomendados:</strong> {a.improvements}</div>}
                   {a.recommended_next_step && (
                     <div className="p-2 rounded bg-muted/40"><strong>Próximo passo CRM:</strong> {a.recommended_next_step}</div>
+                  )}
+                  {a.objections_detected_json?.length > 0 && (
+                    <div><strong>Objeções:</strong> {a.objections_detected_json.join(" · ")}</div>
+                  )}
+                  {a.transcript_or_notes && (
+                    <details className="rounded border border-border p-2">
+                      <summary className="cursor-pointer font-medium">Transcrição ou notas da ligação</summary>
+                      <p className="mt-2 max-h-56 overflow-y-auto whitespace-pre-wrap break-words text-muted-foreground">
+                        {a.transcript_or_notes}
+                      </p>
+                    </details>
+                  )}
+                  {a.deal_id != null && (
+                    <Button size="sm" variant="outline" onClick={() => onOpenDeal(Number(a.deal_id))}>Abrir negócio</Button>
                   )}
                 </CardContent>
               </Card>
