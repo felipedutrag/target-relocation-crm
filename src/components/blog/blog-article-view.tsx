@@ -4,6 +4,8 @@ import { ArrowRight, Calendar, CheckCircle2, Clock, Home, PlayCircle, ShieldChec
 import { Badge } from "@/components/ui/badge";
 import { BlogSiteChrome } from "@/components/blog/blog-site-chrome";
 import { SITE_URL } from "@/lib/site-url";
+import { extractTranslatedFaq } from "@/lib/blog-faq";
+import { articleAuthor, ORGANIZATION_ID, ORGANIZATION_LOGO } from "@/lib/target-organization";
 import { BlogLeadCta } from "@/components/blog/blog-lead-cta";
 import type { BlogLocale, PublicBlogArticle, PublicBlogIndexItem } from "@/lib/blog-queries";
 
@@ -96,7 +98,9 @@ export function BlogArticleView({
   const ptHref = post.canonical_path || `/${post.slug}`;
   const enHref = post.en_slug ? `/en/${post.en_slug}` : `/en/${post.slug}`;
   const esHref = post.es_slug ? `/es/${post.es_slug}` : `/es/${post.slug}`;
-  const updatedStr = new Date(post.updated_at || post.published_at || Date.now()).toLocaleDateString(ui.dateLocale);
+  const updatedDate = post.updated_at || post.published_at;
+  const updatedStr = updatedDate ? new Date(updatedDate).toLocaleDateString(ui.dateLocale) : null;
+  const contentIncludesFaq = locale !== "pt" && extractTranslatedFaq(post.content_html || "", locale).length > 0;
   const embedUrl = getYoutubeEmbedUrl(post.youtube_embed_url);
 
   const hasHtml = Boolean(post.content_html && post.content_html.trim().length > 20);
@@ -120,14 +124,12 @@ export function BlogArticleView({
       "@type": "WebPage",
       "@id": `${siteUrl}${canonicalHref}`,
     },
-    author: {
-      "@type": "Person",
-      name: post.author_name || "Klaus Duailibi",
-      jobTitle: post.author_role || "Target Relocation",
-    },
+    author: articleAuthor(post.author_name, post.author_role),
     publisher: {
       "@type": "Organization",
+      "@id": ORGANIZATION_ID,
       name: "Target Relocation",
+      logo: { "@type": "ImageObject", url: ORGANIZATION_LOGO },
     },
   };
 
@@ -188,10 +190,12 @@ export function BlogArticleView({
               <Badge variant="outline" className="bg-zinc-50 border-zinc-200 text-zinc-700 max-w-full">
                 <span className="truncate">{post.category || "Guia Técnico GEO"}</span>
               </Badge>
-              <span className="inline-flex items-center gap-1 text-zinc-500 font-mono text-[11px]">
-                <Calendar className="size-3.5 shrink-0" />
-                {ui.updated} {updatedStr}
-              </span>
+              {updatedStr && (
+                <span className="inline-flex items-center gap-1 text-zinc-500 font-mono text-[11px]">
+                  <Calendar className="size-3.5 shrink-0" />
+                  {ui.updated} {updatedStr}
+                </span>
+              )}
               <span className="inline-flex items-center gap-1 text-zinc-500 font-mono text-[11px]">
                 <Clock className="size-3.5 shrink-0" />
                 {post.reading_time_min} min
@@ -314,7 +318,7 @@ export function BlogArticleView({
           )}
 
           {/* FAQ Schema Visible Section */}
-          {post.faq_schema_json.length > 0 && (
+          {post.faq_schema_json.length > 0 && !contentIncludesFaq && (
             <section className="pt-6 border-t border-zinc-200 space-y-4">
               <div className="flex items-center gap-2">
                 <ShieldCheck className="size-4 text-zinc-900" />

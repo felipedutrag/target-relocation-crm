@@ -201,7 +201,7 @@ export const LANDING_COPY: Record<LandingLocale, LandingCopy> = {
         {
           id: "relocation",
           tag: "B2B Corporate Mobility",
-          title: "Corporate Relocation with executive precision.",
+          title: "Corporate immigration and executive relocation in Brazil",
           description:
             "From work visas and DOU authorizations to housing, school placement, and family integration. We handle global bureaucracy so your HR team stays focused on the business.",
           cta: "Speak with a Specialist",
@@ -611,7 +611,7 @@ export const LANDING_COPY: Record<LandingLocale, LandingCopy> = {
         {
           id: "relocation",
           tag: "Movilidad Corporativa B2B",
-          title: "Relocation Corporativo con precisión ejecutiva.",
+          title: "Inmigración corporativa y reubicación de ejecutivos en Brasil",
           description:
             "Desde visas de trabajo y autorizaciones en el DOU hasta vivienda, colegios y adaptación familiar. Nos ocupamos de la burocracia global para que tu equipo de RR. HH. se enfoque en el negocio.",
           cta: "Hablar con Especialista",
@@ -1021,7 +1021,7 @@ export const LANDING_COPY: Record<LandingLocale, LandingCopy> = {
         {
           id: "relocation",
           tag: "Mobilidade Corporativa B2B",
-          title: "Relocation Corporativo com precisão executiva.",
+          title: "Imigração corporativa e relocation de executivos no Brasil",
           description:
             "Da obtenção de vistos de trabalho e autorizações no DOU até a moradia, escola e adaptação familiar. Cuidamos da burocracia global para seu RH focar no negócio.",
           cta: "Falar com Especialista",

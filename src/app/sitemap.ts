@@ -27,7 +27,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         languages: {
           "pt-BR": `${SITE_URL}/blog`,
           "en-US": `${SITE_URL}/en/blog`,
-          "es-MX": `${SITE_URL}/es/blog`,
+          "es": `${SITE_URL}/es/blog`,
           "x-default": `${SITE_URL}/blog`,
         },
       },
@@ -46,7 +46,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
     const languages: Record<string, string> = { "pt-BR": ptUrl, "x-default": ptUrl };
     if (hasEn) languages["en-US"] = enUrl;
-    if (hasEs) languages["es-MX"] = esUrl;
+    if (hasEs) languages["es"] = esUrl;
 
     articleEntries.push({
       url: ptUrl,

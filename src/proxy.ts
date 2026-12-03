@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { updateSession } from "@/lib/supabase/proxy";
+import { getBlogRedirect } from "@/lib/blog-route-redirect";
 
 function detectHtmlLang(pathname: string): string {
   if (
@@ -25,6 +26,15 @@ export async function proxy(request: NextRequest) {
   }
 
   const pathname = request.nextUrl.pathname;
+  const cleanPath = pathname === "/" ? pathname : pathname.replace(/\/$/, "");
+  const destination = request.method === "GET" || request.method === "HEAD"
+    ? await getBlogRedirect(cleanPath)
+    : null;
+  if (destination || cleanPath !== pathname) {
+    const url = request.nextUrl.clone();
+    url.pathname = destination || cleanPath;
+    return NextResponse.redirect(url, destination ? 301 : 308);
+  }
   const htmlLang = detectHtmlLang(pathname);
 
   const requestHeaders = new Headers(request.headers);
@@ -38,16 +48,8 @@ export async function proxy(request: NextRequest) {
     request.cookies.getAll().some((c) => c.name.startsWith("sb-"));
 
   if (!needsAuth) {
-    const res = NextResponse.next({
-      request: { headers: requestHeaders },
-    });
-    if (request.method === "GET" && !pathname.startsWith("/api/")) {
-      const localizedArticle = /^\/(en|es)\/(?!blog\/?$)[^/]+\/?$/.test(pathname);
-      res.headers.set("Cache-Control", localizedArticle
-        ? "public, s-maxage=60"
-        : "public, s-maxage=300, stale-while-revalidate=3600");
-    }
-    return res;
+    // The CRM invalidates the tagged Next.js cache when a post changes.
+    return NextResponse.next({ request: { headers: requestHeaders } });
   }
 
   const response = await updateSession(request, requestHeaders);

@@ -2,6 +2,7 @@ import { TargetLandingPage } from "@/components/landing/target-landing-page";
 import type { LandingLocale } from "@/components/landing/landing-translations";
 import { getLatestLandingPosts, getPublishedBlogIndex } from "@/lib/blog-queries";
 import { SITE_URL } from "@/lib/site-url";
+import { ORGANIZATION_ID, ORGANIZATION_LOGO, TARGET_AFFILIATIONS } from "@/lib/target-organization";
 
 export async function PublicHome({ locale }: { locale: LandingLocale }) {
   const posts = locale === "pt"
@@ -10,10 +11,11 @@ export async function PublicHome({ locale }: { locale: LandingLocale }) {
   const organization = {
     "@context": "https://schema.org",
     "@type": ["Organization", "ProfessionalService"],
-    "@id": SITE_URL + "/#organization",
+    "@id": ORGANIZATION_ID,
+    ...TARGET_AFFILIATIONS,
     name: "Target Relocation",
     url: SITE_URL + "/",
-    logo: SITE_URL + "/target-logo.png",
+    logo: ORGANIZATION_LOGO,
     telephone: "+55-11-2594-6276",
     email: "comercial@targetrelocation.com.br",
     address: {

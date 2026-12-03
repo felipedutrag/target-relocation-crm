@@ -85,6 +85,7 @@ TEMA: "${topic}"
 FORMATO: "${format}"
 PLANO DE VÍDEO: "${videoPlan}"
 DATA PREVISTA: ${scheduledDate}
+O artigo é para RH: responda ao tema com exemplos aplicáveis, critérios de decisão e fontes oficiais no contexto. Evite introduções genéricas e repetições. Use apenas H2 e H3 no corpo, sem rótulos numerados ou títulos em caixa alta. Use links em frases, sem chips avulsos (www ou Portal de Imigração) e sem marcadores de imagens. Insira um espaço entre frases.
 UTM CAMPAIGN SUGERIDA: ${utmCampaign}
 ${extraInstructions ? `INSTRUÇÕES ADICIONAIS: ${extraInstructions}` : ""}
 
@@ -92,9 +93,9 @@ Retorne ESTRITAMENTE um JSON válido com as seguintes chaves:
 {
   "slug": "slug-url-limpo",
   "question_headline": "Título principal em formato de pergunta que um diretor de RH faz ao ChatGPT/Google",
-  "direct_answer": "Parágrafo de resposta direta, objetiva e tecnicamente correta (3-5 linhas) citando órgãos competentes como Ministério do Trabalho / Polícia Federal quando aplicável, ideal para citações GEO",
+  "direct_answer": "Parágrafo de duas a três frases completas com resposta direta, objetiva e tecnicamente correta, sem reticências ou marcadores citando órgãos competentes como Ministério do Trabalho / Polícia Federal quando aplicável, ideal para citações GEO",
   "seo_title": "Título SEO até 60 chars",
-  "seo_description": "Meta description 140-160 chars",
+  "seo_description": "Meta description de até 160 caracteres, com frase completa e pontuação final",
   "content_markdown": "Artigo técnico aprofundado em Markdown com NO MÍNIMO 1.350 palavras (obrigatório ter >= 1.200 palavras para publicação), com múltiplas seções H2/H3, base normativa (RNs/leis aplicáveis), checklist documental completo, prazos realistas sem prometer facilidade, etapas perante MTE e consulado/PF, matriz de riscos de não conformidade para o RH e CTA consultivo para reunião",
   "faq_schema": [
     { "question": "Pergunta 1", "answer": "Resposta técnica objetiva 1" },
@@ -141,4 +142,80 @@ Retorne ESTRITAMENTE um JSON válido com as seguintes chaves:
 
   const raw = completion.choices[0]?.message?.content || "{}";
   return JSON.parse(raw) as Record<string, unknown>;
+}
+
+export async function translateEditorialArticle(params: {
+  openai: OpenAI;
+  model: string;
+  locale: "en" | "es";
+  source: {
+    title: string;
+    direct_answer: string;
+    seo_title: string;
+    seo_description: string;
+    content_markdown: string;
+    faq_schema_json: unknown[];
+  };
+}) {
+  const { openai, model, locale, source } = params;
+  const language = locale === "en" ? "inglês" : "espanhol internacional";
+  const faqTitle = locale === "en" ? "Frequently Asked Questions" : "Preguntas frecuentes";
+  const result = await openai.chat.completions.create({
+    model,
+    response_format: { type: "json_object" },
+    temperature: 0.2,
+    messages: [
+      { role: "system", content: `Traduza o artigo e todo o FAQ para ${language}. Preserve fatos, órgãos, normas, links e escopo sem acrescentar informações. Retorne JSON com slug, title, direct_answer, seo_title, seo_description, content_markdown e faq_schema_json. Use slug traduzido, resposta direta de 2 a 3 frases completas, título SEO até 60 caracteres e descrição até 160 com pontuação final. No corpo, entregue Markdown com H2/H3, parágrafos e listas, sem H1, HTML, FAQ duplicado, títulos numerados ou em caixa alta. Em faq_schema_json, entregue as perguntas e respostas traduzidas do original com as chaves question e answer.` },
+      { role: "user", content: JSON.stringify(source) },
+    ],
+  });
+  const block = JSON.parse(result.choices[0]?.message?.content || "{}") as Record<string, unknown>;
+  const read = (key: string) => typeof block[key] === "string" ? block[key].trim() : "";
+  const title = read("title");
+  const slug = slugifyPt(read("slug") || title);
+  const body = read("content_markdown");
+  const faq = Array.isArray(block.faq_schema_json)
+    ? block.faq_schema_json.filter(value => typeof value?.question === "string" && typeof value?.answer === "string")
+    : [];
+  if (!title || !slug || !body || !read("direct_answer")) {
+    throw new Error(`A tradução ${locale.toUpperCase()} veio incompleta. Gere o pacote novamente.`);
+  }
+
+  const escape = (value: string) => value.replace(/[&<>"']/g, char => (
+    { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[char] || char
+  ));
+  const inline = (value: string) => escape(value)
+    .replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)<>]+)\)/g, '<a href="$2">$1</a>')
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  const html: string[] = [];
+  let list: "ol" | "ul" | null = null;
+  for (const raw of body.split(/\r?\n/)) {
+    const line = raw.trim();
+    const bullet = /^(?:(\d+)[.)]|[-*])\s+(.+)$/.exec(line);
+    const kind = bullet ? (bullet[1] ? "ol" : "ul") : null;
+    if (list !== kind) {
+      if (list) html.push(`</${list}>`);
+      if (kind) html.push(`<${kind}>`);
+      list = kind;
+    }
+    if (bullet) {
+      html.push(`<li>${inline(bullet[2])}</li>`);
+    } else if (line) {
+      const heading = /^(#{2,3})\s+(.+)$/.exec(line);
+      const tag = heading ? `h${heading[1].length}` : "p";
+      html.push(`<${tag}>${inline(heading ? heading[2] : line)}</${tag}>`);
+    }
+  }
+  if (list) html.push(`</${list}>`);
+  html.push(`<h2>${faqTitle}</h2>`);
+  for (const { question, answer } of faq) html.push(`<h3>${inline(question)}</h3><p>${inline(answer)}</p>`);
+
+  return {
+    slug,
+    title,
+    direct_answer: read("direct_answer"),
+    seo_title: read("seo_title"),
+    seo_description: read("seo_description"),
+    content_html: html.join("\n"),
+  };
 }

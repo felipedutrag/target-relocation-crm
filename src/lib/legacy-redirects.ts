@@ -1,5 +1,5 @@
 /**
- * Redirects 301 (permanent: true => 308) das URLs do WordPress antigo que hoje dao 404.
+ * Redirects 301 das URLs do WordPress antigo.
  * Fonte: Google Search Console (sc-domain:targetrelocation.com.br).
  * A landing atual e uma pagina unica em PT; paginas comerciais antigas apontam para a secao equivalente.
  */
@@ -150,11 +150,11 @@ const POST_MAP: Array<[string, string]> = [
   ["/es/apostilamento-de-haia-documentos-expatriado", "/es/apostilla-de-la-haya-inmigracion"],
   // CELPE-Bras 2020 & slug ES corrigido
   ["/celpe-bras-2020", "/celpe-bras-2025"],
-  ["/es/sujetadores-celpe-2025", "/es/celpe-bras-2025"],
+  ["/es/sujetadores-celpe-2025", "/celpe-bras-2025"],
   // Copa do Mundo 2026 (slug antigo elementor-4185)
   ["/elementor-4185", "/copa-do-mundo-2026-visto-eua-canada-mexico"],
-  ["/en/elementor-4185", "/en/world-cup-2026-visa-usa-canada-mexico"],
-  ["/es/elementor-4185", "/es/copa-mundial-2026-visa-eeuu-canada-mexico"],
+  ["/en/elementor-4185", "/copa-do-mundo-2026-visto-eua-canada-mexico"],
+  ["/es/elementor-4185", "/copa-do-mundo-2026-visto-eua-canada-mexico"],
   // Cluster RNM / CRNM (PT / EN / ES)
   ["/rnm", "/rnm-no-brasil"],
   ["/crnm", "/rnm-no-brasil"],

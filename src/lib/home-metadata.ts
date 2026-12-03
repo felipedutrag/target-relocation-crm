@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { SITE_URL } from "@/lib/site-url";
+import { ORGANIZATION_LOGO } from "@/lib/target-organization";
 import type { LandingLocale } from "@/components/landing/landing-translations";
 
 export const HOME_PATHS = { pt: "/", en: "/en", es: "/es" } as const;
@@ -7,7 +8,7 @@ export const HOME_PATHS = { pt: "/", en: "/en", es: "/es" } as const;
 export const HOME_LANGUAGES = {
   "pt-BR": SITE_URL + "/",
   "en-US": SITE_URL + "/en",
-  "es-MX": SITE_URL + "/es",
+  "es": SITE_URL + "/es",
   "x-default": SITE_URL + "/",
 };
 
@@ -28,5 +29,19 @@ export function getHomeMetadata(locale: LandingLocale): Metadata {
     title: titles[locale],
     description: descriptions[locale],
     alternates: { canonical: SITE_URL + HOME_PATHS[locale], languages: HOME_LANGUAGES },
+    openGraph: {
+      type: "website",
+      siteName: "Target Relocation",
+      title: titles[locale],
+      description: descriptions[locale],
+      url: SITE_URL + HOME_PATHS[locale],
+      images: [{ url: ORGANIZATION_LOGO, alt: "Target Relocation" }],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: titles[locale],
+      description: descriptions[locale],
+      images: [ORGANIZATION_LOGO],
+    },
   };
 }

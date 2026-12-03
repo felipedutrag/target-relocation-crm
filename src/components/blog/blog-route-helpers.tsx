@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound, redirect } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { ShieldCheck } from "lucide-react";
 import { BlogSiteChrome } from "@/components/blog/blog-site-chrome";
 import { BlogListClient } from "@/components/blog/blog-list-client";
@@ -11,6 +11,7 @@ import {
 } from "@/lib/blog-queries";
 
 import { SITE_URL } from "@/lib/site-url";
+import { ORGANIZATION_LOGO } from "@/lib/target-organization";
 
 const INDEX_COPY: Record<
   BlogLocale,
@@ -54,15 +55,24 @@ const INDEX_COPY: Record<
 export function getIndexMetadata(locale: BlogLocale): Metadata {
   const c = INDEX_COPY[locale];
   const path = locale === "en" ? "/en/blog" : locale === "es" ? "/es/blog" : "/blog";
+  const social = { title: c.seoTitle, description: c.seoDescription };
   return {
     title: c.seoTitle,
     description: c.seoDescription,
+    openGraph: {
+      ...social,
+      type: "website",
+      siteName: "Target Relocation",
+      url: SITE_URL + path,
+      images: [{ url: ORGANIZATION_LOGO, alt: "Target Relocation" }],
+    },
+    twitter: { ...social, card: "summary_large_image", images: [ORGANIZATION_LOGO] },
     alternates: {
       canonical: `${SITE_URL}${path}`,
       languages: {
         "pt-BR": `${SITE_URL}/blog`,
         "en-US": `${SITE_URL}/en/blog`,
-        "es-MX": `${SITE_URL}/es/blog`,
+        "es": `${SITE_URL}/es/blog`,
         "x-default": `${SITE_URL}/blog`,
       },
     },
@@ -130,7 +140,7 @@ export async function buildArticleMetadata(slug: string, locale: BlogLocale): Pr
     languages["en-US"] = `${SITE_URL}${enPath}`;
   }
   if (hasEs) {
-    languages["es-MX"] = `${SITE_URL}${esPath}`;
+    languages["es"] = `${SITE_URL}${esPath}`;
   }
 
   const includeHreflang = !isUntranslatedLocale;
@@ -168,7 +178,7 @@ export async function renderArticlePage(slug: string, locale: BlogLocale) {
   }
   if ((locale === "en" && !found.post.has_en_translation) ||
       (locale === "es" && !found.post.has_es_translation)) {
-    redirect(found.post.canonical_path);
+    permanentRedirect(found.post.canonical_path);
   }
   return <BlogArticleView post={found.post} related={found.related} locale={locale} />;
 }
