@@ -1,5 +1,8 @@
 import { unstable_cache } from "next/cache";
 import { createPublicClient } from "@/lib/supabase/server";
+import { extractTranslatedFaq } from "@/lib/blog-faq";
+import { isCanonicalBlogPost } from "@/lib/consolidated-blog-redirects";
+import { getLocalizedHref, getPtCanonicalPath, publicBlogSlugs, storedBlogSlugs } from "@/lib/blog-slugs";
 
 export type BlogLocale = "pt" | "en" | "es";
 
@@ -91,24 +94,7 @@ export interface LandingBlogPreview {
   updated_at: string;
 }
 
-function getPtCanonicalPath(row: {
-  slug: string;
-  canonical_path?: string | null;
-  wp_post_id?: number | null;
-}): string {
-  const canonical = row.canonical_path?.trim();
-  if (canonical?.startsWith("/") && !canonical.startsWith("//") && !canonical.includes("\\")) return canonical;
-  return row.wp_post_id ? `/${row.slug}` : `/blog/${row.slug}`;
-}
-
-export function getLocalizedHref(
-  row: { slug: string; en_slug?: string | null; es_slug?: string | null; canonical_path?: string | null; wp_post_id?: number | null },
-  locale: BlogLocale
-): string {
-  if (locale === "en") return `/en/${row.en_slug || row.slug}`;
-  if (locale === "es") return `/es/${row.es_slug || row.slug}`;
-  return getPtCanonicalPath(row);
-}
+export { getLocalizedHref } from "@/lib/blog-slugs";
 
 /** Fetches the lightweight published blog index (175+ posts) localized to PT/EN/ES with ISR data cache. */
 async function fetchPublishedBlogIndex(locale: BlogLocale): Promise<PublicBlogIndexItem[]> {
@@ -126,7 +112,7 @@ async function fetchPublishedBlogIndex(locale: BlogLocale): Promise<PublicBlogIn
 
     if (error || !data) return [];
 
-    return data.map((row) => {
+    return data.map(publicBlogSlugs).map((row) => {
       const translations =
         (row.translations_json as Partial<Record<"en" | "es", BlogTranslationBlock>> | null) ?? null;
       const tr =
@@ -160,7 +146,8 @@ async function fetchPublishedBlogIndex(locale: BlogLocale): Promise<PublicBlogIn
         updated_at: row.updated_at,
         utm_campaign: row.utm_campaign || null,
       };
-    }).filter(post => locale === "pt" || (locale === "en" ? post.has_en_translation : post.has_es_translation));
+    }).filter(post => isCanonicalBlogPost(post) &&
+      (locale === "pt" || (locale === "en" ? post.has_en_translation : post.has_es_translation)));
   } catch {
     return [];
   }
@@ -179,6 +166,7 @@ async function fetchPublishedPostBySlug(
 ): Promise<{ post: PublicBlogArticle; related: PublicBlogIndexItem[] } | null> {
   try {
     const cleanSlug = decodeURIComponent(slug).replace(/^\/+|\/+$/g, "");
+    const slugs = storedBlogSlugs(cleanSlug);
     const supabase = createPublicClient();
 
     let row: Record<string, unknown> | null = null;
@@ -204,13 +192,13 @@ async function fetchPublishedPostBySlug(
       const { data: bySlug } = await supabase
         .from("blog_posts")
         .select("*")
-        .eq("slug", cleanSlug)
-        .eq("status", "published")
-        .maybeSingle();
-      row = bySlug;
+        .in("slug", slugs)
+        .eq("status", "published");
+      row = bySlug?.find(post => post.slug === cleanSlug) || bySlug?.[0] || null;
     }
 
     if (!row) return null;
+    row = publicBlogSlugs(row as { slug: string });
 
     const translations =
       (row.translations_json as Partial<Record<"en" | "es", BlogTranslationBlock>> | null) ?? {};
@@ -221,6 +209,7 @@ async function fetchPublishedPostBySlug(
     const localizedTitle = tr?.title?.trim() || String(row.question_headline || row.title);
     const localizedAnswer = tr?.direct_answer?.trim() || (tr ? "" : String(row.direct_answer || ""));
     const localizedHtml = tr?.content_html?.trim() || (row.content_html ? String(row.content_html) : null);
+    const faq = validFaq(tr ? tr.faq_schema_json : row.faq_schema_json);
 
     const post: PublicBlogArticle = {
       id: Number(row.id),
@@ -249,7 +238,7 @@ async function fetchPublishedPostBySlug(
       category: String(row.category || "Imigração Corporativa"),
       featured_image_url: row.featured_image_url ? String(row.featured_image_url) : null,
       featured_image_alt: row.featured_image_alt ? String(row.featured_image_alt) : localizedTitle,
-      faq_schema_json: validFaq(tr ? tr.faq_schema_json : row.faq_schema_json),
+      faq_schema_json: locale !== "pt" && !faq.length ? extractTranslatedFaq(tr?.content_html || "", locale) : faq,
       youtube_embed_url: row.youtube_embed_url ? String(row.youtube_embed_url) : null,
       author_name: String(row.author_name || "Klaus Duailibi"),
       author_role: String(row.author_role || "Target Relocation"),
@@ -278,7 +267,7 @@ async function fetchPublishedPostBySlug(
       .order("published_at", { ascending: false })
       .limit(3);
 
-    const related: PublicBlogIndexItem[] = (relatedRows || []).map((r) => {
+    const related: PublicBlogIndexItem[] = (relatedRows || []).map(publicBlogSlugs).map((r) => {
       const rTranslations =
         (r.translations_json as Partial<Record<"en" | "es", BlogTranslationBlock>> | null) ?? null;
       const rTr =
@@ -310,7 +299,8 @@ async function fetchPublishedPostBySlug(
       };
     });
 
-    return { post, related: related.filter(item => locale === "pt" || (locale === "en" ? item.has_en_translation : item.has_es_translation)) };
+    return { post, related: related.filter(item => isCanonicalBlogPost(item) &&
+      (locale === "pt" || (locale === "en" ? item.has_en_translation : item.has_es_translation))) };
   } catch {
     return null;
   }
@@ -331,9 +321,9 @@ async function fetchLatestLandingPosts(limit = 3): Promise<LandingBlogPreview[]>
       .select("id, slug, canonical_path, wp_post_id, title, question_headline, direct_answer, category, featured_image_url, reading_time_min, updated_at")
       .eq("status", "published")
       .order("published_at", { ascending: false, nullsFirst: false })
-      .limit(limit);
+      .limit(500);
     if (error || !data) return [];
-    return data.map((r) => ({
+    return data.map(publicBlogSlugs).filter(r => isCanonicalBlogPost({ ...r, canonical_path: getPtCanonicalPath(r) })).slice(0, limit).map((r) => ({
       id: r.id,
       title: r.question_headline || r.title,
       href: getPtCanonicalPath(r),

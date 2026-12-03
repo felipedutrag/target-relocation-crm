@@ -1,9 +1,12 @@
 import { readPrompt } from "@/lib/prompt-store";
 import { NextRequest, NextResponse } from "next/server";
-import { requireWorkspaceUser } from "@/lib/supabase/server";
-import { generateOmnichannelPack, resolveOpenAiClient, slugifyPt } from "@/lib/openai";
+import { createPublicClient, requireWorkspaceUser } from "@/lib/supabase/server";
+import { generateOmnichannelPack, resolveOpenAiClient, slugifyPt, translateEditorialArticle } from "@/lib/openai";
+import { blogPublicationError, refreshPublishedBlog } from "@/lib/blog-publication";
+import { getPtCanonicalPath, publicBlogSlugs } from "@/lib/blog-slugs";
+import { KLAUS_ROLE } from "@/lib/target-organization";
 import { analyzeArticleSeo } from "@/lib/seo-analyzer";
-import { findDuplicateBlogPost, MIN_PUBLISH_WORDS } from "@/lib/editorial-guardrails";
+import { findDuplicateBlogPost } from "@/lib/editorial-guardrails";
 
 export const dynamic = "force-dynamic";
 
@@ -25,9 +28,19 @@ export async function GET() {
       resolveOpenAiClient(supabase),
     ]);
 
+    if (itemsRes.error || postsRes.error) {
+      return NextResponse.json({ error: itemsRes.error?.message || postsRes.error?.message }, { status: 500 });
+    }
+
+    const posts = postsRes.data ?? [];
+    const publicIds = new Set(posts.filter(post => post.status === "published").map(post => post.id));
+    const items = (itemsRes.data ?? []).map(item => {
+      if (item.approval_status !== "Publicado" || publicIds.has(item.blog_post_id)) return item;
+      return { ...item, approval_status: item.approved_at ? "Aprovado" : "Em Revisão Técnica" };
+    });
     return NextResponse.json({
-      items: itemsRes.data || [],
-      posts: postsRes.data || [],
+      items,
+      posts,
       aiConfigured: Boolean(aiCfg.client),
       aiModel: aiCfg.model,
     });
@@ -82,7 +95,15 @@ export async function POST(req: NextRequest) {
       const { data: item } = await supabase.from("editorial_items").select("*").eq("id", itemId).maybeSingle();
       if (!item) return NextResponse.json({ error: "Item editorial não encontrado" }, { status: 404 });
 
-      if (!body.force) {
+      const { data: linkedPost, error: linkedError } = item.blog_post_id
+        ? await supabase.from("blog_posts").select("*").eq("id", item.blog_post_id).maybeSingle()
+        : { data: null, error: null };
+      if (linkedError) return NextResponse.json({ error: linkedError.message }, { status: 500 });
+      if (linkedPost?.status === "published") {
+        return NextResponse.json({ error: "Edite o artigo publicado na aba de SEO." }, { status: 409 });
+      }
+
+      if (!body.force && !linkedPost) {
         const dup = await findDuplicateBlogPost(supabase, String(item.topic), slugifyPt(String(item.topic)));
         if (dup.duplicate) {
           return NextResponse.json(
@@ -114,21 +135,28 @@ export async function POST(req: NextRequest) {
         promptInstructions: await readPrompt(supabase, "editorial"),
       });
 
-      const slug = slugifyPt(String(generated.slug || item.topic)) || `artigo-${item.id}`;
+      // Use the linked draft's slug on retries, so an approved draft keeps its URL.
+      const slug = linkedPost?.slug || slugifyPt(String(item.topic)) || `artigo-${item.id}`;
       const pillar =
         item.format === "News" ? "news" : item.format === "Institucional" ? "institutional" : "faq_service";
       const genTitle = String(generated.question_headline || item.topic);
       const genDirect = String(generated.direct_answer || "");
       const genMd = String(generated.content_markdown || "");
       const genFaq = Array.isArray(generated.faq_schema) ? generated.faq_schema : [];
-      const genSeoTitle = String(generated.seo_title || item.topic).slice(0, 60);
-      const genSeoDesc = String(generated.seo_description || genDirect || "").slice(0, 158);
-
-      const { data: existingPost } = await supabase
-        .from("blog_posts")
-        .select("featured_image_url, featured_image_alt")
-        .eq("slug", slug)
-        .maybeSingle();
+      const genSeoTitle = String(generated.seo_title || item.topic).trim();
+      const genSeoDesc = String(generated.seo_description || genDirect).trim();
+      const source = {
+        title: genTitle,
+        direct_answer: genDirect,
+        seo_title: genSeoTitle,
+        seo_description: genSeoDesc,
+        content_markdown: genMd,
+        faq_schema_json: genFaq,
+      };
+      const openai = ai.client;
+      const [en, es] = await Promise.all(
+        (["en", "es"] as const).map(locale => translateEditorialArticle({ openai, model: ai.model, locale, source }))
+      );
 
       const fallbackCovers: Record<string, string> = {
         news: "https://vjusbszsrfigogalwdbg.supabase.co/storage/v1/object/public/blog-media/unsplash/transferencia-de-executivo-estrangeiro-para-o-brasil.jpg",
@@ -138,9 +166,9 @@ export async function POST(req: NextRequest) {
           "https://vjusbszsrfigogalwdbg.supabase.co/storage/v1/object/public/blog-media/unsplash/autorizacao-residencia-trabalho-brasil.jpg",
       };
       const featuredImageUrl =
-        existingPost?.featured_image_url || fallbackCovers[pillar] || fallbackCovers.faq_service;
+        linkedPost?.featured_image_url || fallbackCovers[pillar] || fallbackCovers.faq_service;
       const featuredImageAlt =
-        existingPost?.featured_image_alt || `${genTitle} — Target Relocation`;
+        linkedPost?.featured_image_alt || `${genTitle} — Target Relocation`;
 
       const seoRes = analyzeArticleSeo({
         slug,
@@ -156,50 +184,56 @@ export async function POST(req: NextRequest) {
         author_name: "Klaus Duailibi",
       });
 
-      const { data: blogPost, error: blogErr } = await supabase
-        .from("blog_posts")
-        .upsert(
-          {
-            slug,
-            canonical_path: `/blog/${slug}`,
-            title: genTitle,
-            question_headline: genTitle,
-            direct_answer: genDirect,
-            content_markdown: genMd,
-            pillar,
-            category: pillar === "news" ? "Notícias MTE/DOU" : pillar === "institutional" ? "Institucional & Cases" : "Guias Técnicos GEO",
-            featured_image_url: featuredImageUrl,
-            featured_image_alt: featuredImageAlt,
-            faq_schema_json: genFaq,
-            author_name: "Klaus Duailibi",
-            author_role: "Diretor • Target Relocation",
-            status: "ready_for_approval",
-            technical_reviewed: false,
-            scheduled_date: item.scheduled_date,
-            utm_campaign: item.utm_campaign || `blog_${slug.slice(0, 24)}`,
-            seo_title: genSeoTitle,
-            seo_description: genSeoDesc,
-            focus_keyword: seoRes.focusKeyword,
-            word_count: seoRes.wordCount,
-            reading_time_min: seoRes.readingTimeMin,
-            seo_score: seoRes.seoScore,
-            readability_score: seoRes.readabilityScore,
-            seo_grade: seoRes.seoGrade,
-            seo_checks_json: seoRes.checks,
-            updated_at: now,
-          },
-          { onConflict: "slug" }
-        )
-        .select("*")
-        .single();
+      const postFields = {
+        ...source,
+        slug,
+        canonical_path: linkedPost?.canonical_path || `/blog/${slug}`,
+        question_headline: genTitle,
+        content_html: null,
+        en_slug: linkedPost?.en_slug || en.slug,
+        es_slug: linkedPost?.es_slug || es.slug,
+        translations_json: {
+          ...(linkedPost?.translations_json ?? {}),
+          en: { ...en, slug: linkedPost?.en_slug || en.slug },
+          es: { ...es, slug: linkedPost?.es_slug || es.slug },
+        },
+        pillar,
+        category: linkedPost?.category || (pillar === "news" ? "Notícias MTE/DOU" : pillar === "institutional" ? "Institucional & Cases" : "Guias Técnicos GEO"),
+        featured_image_url: featuredImageUrl,
+        featured_image_alt: featuredImageAlt,
+        author_name: "Klaus Duailibi",
+        author_role: KLAUS_ROLE,
+        status: "ready_for_approval",
+        technical_reviewed: false,
+        scheduled_date: item.scheduled_date,
+        utm_campaign: item.utm_campaign || `blog_${slug.slice(0, 24)}`,
+        focus_keyword: seoRes.focusKeyword,
+        word_count: seoRes.wordCount,
+        reading_time_min: seoRes.readingTimeMin,
+        seo_score: seoRes.seoScore,
+        readability_score: seoRes.readabilityScore,
+        seo_grade: seoRes.seoGrade,
+        seo_checks_json: seoRes.checks,
+        updated_at: new Date().toISOString(),
+      };
 
-      if (blogErr) return NextResponse.json({ error: blogErr.message }, { status: 500 });
+      const table = supabase.from("blog_posts");
+      const save = linkedPost
+        ? table.update(postFields).eq("id", linkedPost.id).neq("status", "published")
+        : table.insert(postFields);
+      const { data: blogPost, error: blogErr } = await save.select("*").single();
+      if (blogErr) {
+        return NextResponse.json({ error: blogErr.message }, { status: blogErr.code === "23505" ? 409 : 500 });
+      }
 
       const { data: updatedItem, error: upErr } = await supabase
         .from("editorial_items")
         .update({
           blog_post_id: blogPost?.id ?? null,
           approval_status: "Para Aprovar",
+          technical_reviewed: false,
+          approved_at: null,
+          approved_by: null,
           linkedin_klaus_post: String(generated.linkedin_klaus_post || ""),
           linkedin_first_comment: String(generated.linkedin_first_comment || ""),
           linkedin_target_repost: String(generated.linkedin_target_repost || ""),
@@ -220,7 +254,12 @@ export async function POST(req: NextRequest) {
         .single();
 
       if (upErr) return NextResponse.json({ error: upErr.message }, { status: 500 });
-      return NextResponse.json({ success: true, item: updatedItem, post: blogPost });
+      return NextResponse.json({
+        success: true,
+        item: updatedItem,
+        post: blogPost,
+        publicationIssue: blogPublicationError(blogPost, seoRes.wordCount),
+      });
     }
 
     if (action === "approve") {
@@ -246,7 +285,8 @@ export async function POST(req: NextRequest) {
         await supabase
           .from("blog_posts")
           .update({ status: "approved", technical_reviewed: true, updated_at: now })
-          .eq("id", item.blog_post_id);
+          .eq("id", item.blog_post_id)
+          .neq("status", "published");
       }
       return NextResponse.json({ success: true, item: updated });
     }
@@ -274,7 +314,8 @@ export async function POST(req: NextRequest) {
           await supabase
             .from("blog_posts")
             .update({ status: "approved", technical_reviewed: true, updated_at: now })
-            .in("id", postIds);
+            .in("id", postIds)
+            .neq("status", "published");
         }
       }
       return NextResponse.json({ success: true, approvedCount: ids.length });
@@ -282,50 +323,62 @@ export async function POST(req: NextRequest) {
 
     if (action === "publish") {
       const itemId = Number(body.id);
-      const { data: item } = await supabase.from("editorial_items").select("*").eq("id", itemId).maybeSingle();
-      if (!item) return NextResponse.json({ error: "Pauta não encontrada" }, { status: 404 });
-      if (item.approval_status !== "Aprovado" && item.approval_status !== "Publicado") {
-        return NextResponse.json(
-          { error: "Princípio da Aprovação Humana: nenhum post ou artigo sai sem aprovação explícita do Klaus primeiro." },
-          { status: 400 }
-        );
+      const { data: item, error: itemError } = await supabase
+        .from("editorial_items").select("*").eq("id", itemId).maybeSingle();
+      if (itemError) return NextResponse.json({ error: itemError.message }, { status: 500 });
+      if (!item) return NextResponse.json({ error: "Pauta não encontrada." }, { status: 404 });
+      if (!item.blog_post_id) {
+        return NextResponse.json({ error: "Gere ou vincule um artigo a esta pauta antes de publicar." }, { status: 409 });
+      }
+      if (!["Aprovado", "Publicado"].includes(item.approval_status)) {
+        return NextResponse.json({ error: "A pauta precisa de aprovação humana antes da publicação." }, { status: 400 });
       }
 
-      if (item.blog_post_id) {
-        const { data: postCheck } = await supabase
-          .from("blog_posts")
-          .select("id, word_count")
-          .eq("id", item.blog_post_id)
-          .maybeSingle();
+      const { data: post, error: postError } = await supabase.from("blog_posts")
+        .select("*").eq("id", item.blog_post_id).maybeSingle();
+      if (postError) return NextResponse.json({ error: postError.message }, { status: 500 });
+      if (!post) return NextResponse.json({ error: "Artigo vinculado à pauta não encontrado." }, { status: 404 });
 
-        if (postCheck && Number(postCheck.word_count || 0) < MIN_PUBLISH_WORDS) {
-          return NextResponse.json(
-            {
-              error: `Publicação bloqueada: artigo possui apenas ${postCheck.word_count || 0} palavras. Mínimo exigido para qualidade SEO/GEO: ${MIN_PUBLISH_WORDS} palavras.`,
-            },
-            { status: 400 }
-          );
+      if (post.status !== "published") {
+        if (!item.approved_at || !item.technical_reviewed) {
+          return NextResponse.json({ error: "Aprove a pauta e confirme a revisão técnica antes de publicar." }, { status: 400 });
         }
+        const seo = analyzeArticleSeo(post);
+        const issue = blogPublicationError(post, seo.wordCount);
+        if (issue) return NextResponse.json({ error: issue }, { status: 400 });
 
-        await supabase
-          .from("blog_posts")
-          .update({
-            status: "published",
-            technical_reviewed: true,
-            published_at: now,
-            updated_at: now,
-          })
-          .eq("id", item.blog_post_id);
+        let write = supabase.from("blog_posts")
+          .update({ status: "published", technical_reviewed: true, published_at: now, updated_at: now })
+          .eq("id", post.id).eq("status", post.status);
+        write = post.updated_at == null ? write.is("updated_at", null) : write.eq("updated_at", post.updated_at);
+        const { data: published, error: writeError } = await write.select("id, status").maybeSingle();
+        if (writeError) return NextResponse.json({ error: writeError.message }, { status: 500 });
+        if (published?.status !== "published") return NextResponse.json({ error: "O artigo mudou durante a publicação. Recarregue e tente novamente." }, { status: 409 });
+      }
+
+      refreshPublishedBlog();
+      const { data: visible, error: publicError } = await createPublicClient()
+        .from("blog_posts").select("id").eq("id", post.id).eq("status", "published").maybeSingle();
+      if (publicError || !visible) {
+        return NextResponse.json({
+          error: "O artigo foi salvo, mas o site ainda não confirmou que ele está público. Tente novamente.",
+        }, { status: publicError ? 503 : 409 });
       }
 
       const { data: updated, error } = await supabase
         .from("editorial_items")
         .update({ approval_status: "Publicado", updated_at: now })
         .eq("id", itemId)
+        .eq("blog_post_id", post.id)
+        .in("approval_status", ["Aprovado", "Publicado"])
         .select("*")
-        .single();
-      if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-      return NextResponse.json({ success: true, item: updated });
+        .maybeSingle();
+      if (error || !updated) {
+        return NextResponse.json({
+          error: "O artigo está no blog. Recarregue a pauta e tente sincronizar o status.",
+        }, { status: error ? 500 : 409 });
+      }
+      return NextResponse.json({ success: true, item: updated, href: getPtCanonicalPath(publicBlogSlugs(post)) });
     }
 
     // Generic field update (linkedin post, heygen script, technical_reviewed, youtube embed back to blog)
@@ -356,10 +409,12 @@ export async function POST(req: NextRequest) {
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
     if (body.youtube_embed_url !== undefined && updated?.blog_post_id) {
-      await supabase
+      const { error: blogError } = await supabase
         .from("blog_posts")
         .update({ youtube_embed_url: body.youtube_embed_url ? String(body.youtube_embed_url) : null, updated_at: now })
         .eq("id", updated.blog_post_id);
+      if (blogError) return NextResponse.json({ error: blogError.message }, { status: 500 });
+      refreshPublishedBlog();
     }
 
     return NextResponse.json({ success: true, item: updated });

@@ -1,10 +1,12 @@
 import type { NextConfig } from "next";
 import { LEGACY_REDIRECTS } from "./src/lib/legacy-redirects";
+import { CONSOLIDATED_BLOG_REDIRECTS } from "./src/lib/consolidated-blog-redirects";
 
 const CANONICAL = "https://targetrelocation.com.br";
 const RAILWAY_HOST = "target-relocation-crm-production.up.railway.app";
 
 const nextConfig: NextConfig = {
+  skipTrailingSlashRedirect: true,
   serverExternalPackages: ["node:sqlite"],
   images: {
     formats: ["image/avif", "image/webp"],
@@ -35,7 +37,8 @@ const nextConfig: NextConfig = {
         destination: `${CANONICAL}/:path`,
         permanent: true,
       },
-      ...LEGACY_REDIRECTS.map((r) => ({ source: r.source, destination: r.destination, permanent: true })),
+      ...CONSOLIDATED_BLOG_REDIRECTS.map(([source, destination]) => ({ source, destination, statusCode: 301 })),
+      ...LEGACY_REDIRECTS.map(({ source, destination }) => ({ source, destination, statusCode: 301 })),
     ];
   },
   async headers() {

@@ -2,7 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { createPublicClient, requireWorkspaceUser } from "@/lib/supabase/server";
 import { slugifyPt } from "@/lib/openai";
 import { analyzeArticleSeo } from "@/lib/seo-analyzer";
-import { findDuplicateBlogPost, MIN_PUBLISH_WORDS } from "@/lib/editorial-guardrails";
+import { findDuplicateBlogPost } from "@/lib/editorial-guardrails";
+import { blogPublicationError, refreshPublishedBlog } from "@/lib/blog-publication";
+import { KLAUS_ROLE } from "@/lib/target-organization";
+import type { BlogTranslationBlock } from "@/lib/blog-queries";
 
 export const dynamic = "force-dynamic";
 
@@ -64,7 +67,7 @@ export async function POST(req: NextRequest) {
     const slug = slugifyPt(String(body.slug || title)) || `artigo-${Date.now()}`;
     const faq = Array.isArray(body.faq_schema_json) ? body.faq_schema_json : [];
     const status = String(body.status || "ready_for_approval");
-    const technicalReviewed = Boolean(body.technical_reviewed);
+    const technicalReviewed = body.technical_reviewed === true;
     const now = new Date().toISOString();
 
     if (status === "published" && !technicalReviewed) {
@@ -84,8 +87,28 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const seoTitle = body.seo_title ? String(body.seo_title) : title.slice(0, 60);
-    const seoDesc = body.seo_description ? String(body.seo_description) : directAnswer.slice(0, 155);
+    const translations: Partial<Record<"en" | "es", BlogTranslationBlock>> = {};
+    if (body.translations_json && typeof body.translations_json === "object") {
+      const input = body.translations_json as Record<string, unknown>;
+      for (const locale of ["en", "es"] as const) {
+        const value = input[locale];
+        if (!value || typeof value !== "object" || Array.isArray(value)) continue;
+        const fields = value as Record<string, unknown>;
+        const get = (key: string) => typeof fields[key] === "string" ? fields[key] : null;
+        const translationSlug = get("slug");
+        translations[locale] = {
+          title: get("title"),
+          direct_answer: get("direct_answer"),
+          seo_title: get("seo_title"),
+          seo_description: get("seo_description"),
+          content_html: get("content_html"),
+          slug: translationSlug ? slugifyPt(translationSlug) : null,
+        };
+      }
+    }
+
+    const seoTitle = body.seo_title ? String(body.seo_title).trim() : title.slice(0, 60);
+    const seoDesc = body.seo_description ? String(body.seo_description).trim() : directAnswer.slice(0, 155);
     const authorName = String(body.author_name || "Klaus Duailibi");
     const seoRes = analyzeArticleSeo({
       slug,
@@ -102,13 +125,13 @@ export async function POST(req: NextRequest) {
       author_name: authorName,
     });
 
-    if (status === "published" && seoRes.wordCount < MIN_PUBLISH_WORDS) {
-      return NextResponse.json(
-        {
-          error: `Publicação bloqueada: artigo possui ${seoRes.wordCount} palavras. Mínimo exigido para SEO/GEO: ${MIN_PUBLISH_WORDS} palavras.`,
-        },
-        { status: 400 }
-      );
+    if (status === "published") {
+      const issue = blogPublicationError({
+        title, question_headline: questionHeadline, direct_answer: directAnswer,
+        seo_title: seoTitle, seo_description: seoDesc,
+        content_markdown: contentMarkdown, faq_schema_json: faq, translations_json: translations,
+      }, seoRes.wordCount);
+      if (issue) return NextResponse.json({ error: issue }, { status: 400 });
     }
 
     const { data: post, error } = await auth.supabase
@@ -128,7 +151,12 @@ export async function POST(req: NextRequest) {
           faq_schema_json: faq,
           youtube_embed_url: body.youtube_embed_url ? String(body.youtube_embed_url) : null,
           author_name: authorName,
-          author_role: String(body.author_role || "Diretor • Target Relocation"),
+          author_role: String(body.author_role || KLAUS_ROLE),
+          ...(translations.en || translations.es ? {
+            translations_json: translations,
+            en_slug: translations.en?.slug || null,
+            es_slug: translations.es?.slug || null,
+          } : {}),
           status,
           technical_reviewed: technicalReviewed,
           scheduled_date: body.scheduled_date ? String(body.scheduled_date) : null,
@@ -151,6 +179,7 @@ export async function POST(req: NextRequest) {
       .single();
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    refreshPublishedBlog();
     return NextResponse.json({ success: true, post }, { status: 201 });
   } catch (error) {
     return NextResponse.json({ error: String(error) }, { status: 500 });

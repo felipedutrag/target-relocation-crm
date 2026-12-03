@@ -82,6 +82,7 @@ export function EditorialBlogView({ onOpenAiSettings }: { onOpenAiSettings: () =
   const [statusFilter, setStatusFilter] = useState("all");
   const [loading, setLoading] = useState(true);
   const [generatingId, setGeneratingId] = useState<number | null>(null);
+  const [publishingId, setPublishingId] = useState<number | null>(null);
   const [selectedItem, setSelectedItem] = useState<EditorialItem | null>(null);
   const [youtubeUrl, setYoutubeUrl] = useState("");
   const [banner, setBanner] = useState<string | null>(null);
@@ -92,7 +93,6 @@ export function EditorialBlogView({ onOpenAiSettings }: { onOpenAiSettings: () =
   const [newFormat, setNewFormat] = useState("News");
 
   const loadData = useCallback(async () => {
-    setLoading(true);
     try {
       await readCrm("/api/editorial", json => {
         setItems(json.items || []);
@@ -123,7 +123,9 @@ export function EditorialBlogView({ onOpenAiSettings }: { onOpenAiSettings: () =
         setBanner(json.error || "Erro ao gerar conteúdo IA");
         return;
       }
-      setBanner(`Pacote 1→4 gerado via OpenAI para "${item.topic}"! Enviado para Fila de Aprovação.`);
+      setBanner(json.publicationIssue
+        ? `Rascunho em português, inglês e espanhol salvo. Revise antes de publicar. ${json.publicationIssue}`
+        : "Rascunho em português, inglês e espanhol enviado para aprovação.");
       await loadData();
       if (json.item) setSelectedItem(json.item);
     } finally {
@@ -155,18 +157,27 @@ export function EditorialBlogView({ onOpenAiSettings }: { onOpenAiSettings: () =
   }
 
   async function publishItem(id: number) {
-    const res = await crmFetch("/api/editorial", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "publish", id }),
-    });
-    const json = await res.json();
-    if (!res.ok) {
-      setBanner(json.error || "Erro ao publicar");
-      return;
+    setPublishingId(id);
+    setBanner(null);
+    try {
+      const res = await crmFetch("/api/editorial", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "publish", id }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setBanner(json.error || "Erro ao publicar o artigo.");
+        return;
+      }
+      setBanner(`Artigo publicado em ${json.href}.`);
+      if (json.item && selectedItem?.id === id) setSelectedItem(json.item);
+      await loadData();
+    } catch {
+      setBanner("Não foi possível confirmar a publicação. Recarregue a pauta e confira o status.");
+    } finally {
+      setPublishingId(null);
     }
-    setBanner("Artigo publicado ao vivo em /blog com FAQ Schema (JSON-LD)!");
-    await loadData();
   }
 
   async function createPauta() {
@@ -360,10 +371,10 @@ export function EditorialBlogView({ onOpenAiSettings }: { onOpenAiSettings: () =
                         </Button>
                       )}
 
-                      {item.approval_status === "Aprovado" && (
-                        <Button size="sm" className="h-8 text-xs gap-1 bg-emerald-600 hover:bg-emerald-700 text-white" onClick={() => publishItem(item.id)}>
+                      {item.approval_status === "Aprovado" && item.blog_post_id && (
+                        <Button size="sm" className="h-8 text-xs gap-1 bg-emerald-600 hover:bg-emerald-700 text-white" disabled={publishingId !== null} onClick={() => publishItem(item.id)}>
                           <Send className="size-3.5" />
-                          Publicar Blog
+                          {publishingId === item.id ? "Publicando..." : "Publicar Blog"}
                         </Button>
                       )}
                     </div>

@@ -1,10 +1,10 @@
 import { readPrompt, withPromptInstructions } from "@/lib/prompt-store";
-import { revalidateTag } from "next/cache";
+import { blogPublicationError, refreshPublishedBlog } from "@/lib/blog-publication";
+import { blogSlugHistory, publicBlogSlugs } from "@/lib/blog-slugs";
 import { NextRequest, NextResponse } from "next/server";
 import { createPublicClient, requireWorkspaceUser } from "@/lib/supabase/server";
 import { resolveOpenAiClient, TARGET_COMPLIANCE_SYSTEM_PROMPT } from "@/lib/openai";
 import { analyzeArticleSeo } from "@/lib/seo-analyzer";
-import { MIN_PUBLISH_WORDS } from "@/lib/editorial-guardrails";
 
 export const dynamic = "force-dynamic";
 
@@ -60,12 +60,13 @@ export async function PATCH(
       return NextResponse.json({ error: "Envie um objeto JSON válido." }, { status: 400 });
     }
 
-    const { data: current } = await auth.supabase
+    const { data: current, error: lookupError } = await auth.supabase
       .from("blog_posts")
       .select("*")
       .eq("slug", slug)
       .maybeSingle();
 
+    if (lookupError) return NextResponse.json({ error: lookupError.message }, { status: 500 });
     if (!current) {
       return NextResponse.json({ error: "Artigo não encontrado" }, { status: 404 });
     }
@@ -75,6 +76,8 @@ export async function PATCH(
 
     for (const key of [
       "title",
+      "author_role",
+      "slug",
       "question_headline",
       "direct_answer",
       "content_markdown",
@@ -100,7 +103,7 @@ export async function PATCH(
 
     if (body.translations_json !== undefined) {
       if (body.translations_json === null) {
-        updates.translations_json = {};
+        updates.translations_json = { _slug_history: current.translations_json?._slug_history || {} };
       } else if (
         typeof body.translations_json === "object" &&
         !Array.isArray(body.translations_json)
@@ -148,6 +151,29 @@ export async function PATCH(
       }
     }
 
+    for (const field of ["slug", "en_slug", "es_slug"] as const) {
+      const value = updates[field];
+      if (value === undefined || (value === null && field !== "slug")) continue;
+      if (typeof value !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value) ||
+          ["blog", "en", "es", "crm", "login"].includes(value)) {
+        return NextResponse.json({ error: `Slug inválido no campo ${field}.` }, { status: 400 });
+      }
+    }
+    if (updates.author_role !== undefined && (typeof updates.author_role !== "string" || !updates.author_role.trim())) {
+      return NextResponse.json({ error: "Informe o cargo do autor." }, { status: 400 });
+    }
+    if (updates.slug && updates.slug !== current.slug && updates.canonical_path === undefined) {
+      if (current.canonical_path === `/${current.slug}`) updates.canonical_path = `/${updates.slug}`;
+      if (current.canonical_path === `/blog/${current.slug}`) updates.canonical_path = `/blog/${updates.slug}`;
+    }
+    if (["slug", "en_slug", "es_slug"].some(key => updates[key] !== undefined && updates[key] !== current[key])) {
+      const translated = updates.translations_json ?? current.translations_json ?? {};
+      updates.translations_json = {
+        ...translated,
+        _slug_history: blogSlugHistory(publicBlogSlugs(current), publicBlogSlugs({ ...current, ...updates }), current.translations_json?._slug_history),
+      };
+    }
+
     if (updates.status === "published" && !current.published_at) {
       updates.published_at = now;
     }
@@ -177,29 +203,28 @@ export async function PATCH(
     updates.seo_grade = seoRes.seoGrade;
     updates.seo_checks_json = seoRes.checks;
 
-    if (updates.status === "published" && seoRes.wordCount < MIN_PUBLISH_WORDS) {
-      return NextResponse.json(
-        {
-          error: `Publicação bloqueada: artigo possui ${seoRes.wordCount} palavras. Mínimo exigido para publicar: ${MIN_PUBLISH_WORDS} palavras.`,
-        },
-        { status: 400 }
-      );
+    if (updates.status === "published" && current.status !== "published") {
+      if (merged.technical_reviewed !== true) {
+        return NextResponse.json({ error: "Confirme a revisão técnica antes de publicar." }, { status: 400 });
+      }
+      const issue = blogPublicationError(merged, seoRes.wordCount);
+      if (issue) return NextResponse.json({ error: issue }, { status: 400 });
     }
 
     let save = auth.supabase
       .from("blog_posts")
       .update(updates)
       .eq("slug", slug);
-    if (body.translations_json !== undefined) {
+    if (updates.translations_json !== undefined || updates.status === "published") {
       save = current.updated_at == null ? save.is("updated_at", null) : save.eq("updated_at", current.updated_at);
     }
     const { data, error } = await save
       .select("*")
       .maybeSingle();
 
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (error) return NextResponse.json({ error: error.message }, { status: error.code === "23505" ? 409 : 500 });
     if (!data) return NextResponse.json({ error: "O artigo foi atualizado em outra sessão. Recarregue e tente novamente." }, { status: 409 });
-    revalidateTag("blog-posts", { expire: 0 });
+    refreshPublishedBlog();
     return NextResponse.json({ success: true, post: data });
   } catch (error) {
     return NextResponse.json({ error: String(error) }, { status: 500 });
